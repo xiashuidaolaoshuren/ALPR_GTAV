@@ -11,6 +11,7 @@ import cv2
 import tempfile
 import os
 from pathlib import Path
+from unittest.mock import patch
 
 # Skip tests if models are not available
 pytest_plugins = []
@@ -184,9 +185,75 @@ class TestALPRPipelineIntegration:
                 pipeline.process_frame(np.zeros((480, 640), dtype=np.uint8))
             
             print("✓ Invalid input handling works correctly")
-        
+
         except Exception as e:
             pytest.skip(f"Invalid input test failed: {e}")
+
+    def test_track_expiry(self, tmp_path):
+        """A track survives a short gap, returns, then expires after max_age misses."""
+        import yaml
+        from scripts.utils.validate_config import ConfigValidator
+
+        config = yaml.safe_load(Path("configs/pipeline_config.yaml").read_text(encoding="utf-8"))
+        config["tracking"]["max_age"] = 3
+        config_path = tmp_path / "pipeline.yaml"
+        config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+        seen = {"ids": [1]}
+
+        class ScriptedModel:
+            def track(self, source, **kwargs):
+                class Box:
+                    def __init__(self, track_id):
+                        self.id = type("Id", (), {"item": lambda self: track_id})()
+                        self.xyxy = [type("Tensor", (), {"cpu": lambda self: self,
+                                                         "numpy": lambda self: np.array([10, 20, 110, 60])})()]
+                        self.conf = type("Conf", (), {"item": lambda self: 0.95})()
+
+                class Boxes:
+                    def __init__(self, track_ids):
+                        self.id = track_ids or None
+
+                    def __iter__(self):
+                        return iter(Box(track_id) for track_id in (self.id or []))
+
+                class Result:
+                    def __init__(self, track_ids):
+                        self.boxes = Boxes(track_ids)
+
+                return [Result(seen["ids"])]
+
+        with patch.object(ConfigValidator, "validate", return_value=True), \
+             patch("src.detection.model.load_detection_model", return_value=ScriptedModel()), \
+             patch("src.recognition.model.load_ocr_model", return_value=object()), \
+             patch("src.recognition.model.recognize_text", return_value=("12ABC345", 0.95)):
+            from src.pipeline.alpr_pipeline import ALPRPipeline
+
+            pipeline = ALPRPipeline(str(config_path))
+            frame = np.zeros((120, 160, 3), dtype=np.uint8)
+
+            pipeline.process_frame(frame)
+            track = pipeline.tracks[1]
+            assert track.is_active is True
+
+            seen["ids"] = []
+            pipeline.process_frame(frame)
+            pipeline.process_frame(frame)
+            assert 1 in pipeline.tracks
+            assert pipeline.tracks[1] is track
+            assert track.is_active is False
+
+            seen["ids"] = [1]
+            pipeline.process_frame(frame)
+            assert pipeline.tracks[1] is track
+            assert track.is_active is True
+
+            seen["ids"] = []
+            pipeline.process_frame(frame)
+            pipeline.process_frame(frame)
+            assert 1 in pipeline.tracks
+            pipeline.process_frame(frame)
+            assert 1 not in pipeline.tracks
 
 
 class TestPipelineUtils:

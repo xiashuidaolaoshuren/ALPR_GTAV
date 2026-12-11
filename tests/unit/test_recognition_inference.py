@@ -323,7 +323,33 @@ class TestRecognizeText(unittest.TestCase):
         self.assertIsNone(text)
         
         print("✓ Low confidence filtering successful")
-    
+
+    def test_configured_min_conf(self):
+        """Test that recognition.min_conf is the cutoff that is actually applied."""
+        mock_model = Mock()
+        mock_model.predict.return_value = [{
+            'rec_texts': ['12ABC345'],
+            'rec_scores': [0.60],
+            'rec_polys': [[[10, 20], [110, 20], [110, 50], [10, 50]]]
+        }]
+        test_image = np.zeros((100, 200, 3), dtype=np.uint8)
+
+        rejected, _ = recognize_text(
+            test_image, mock_model, {'regex': r'^\d{2}[A-Z]{3}\d{3}$', 'min_conf': 0.80}
+        )
+        self.assertIsNone(rejected)
+
+        accepted, conf = recognize_text(
+            test_image, mock_model, {'regex': r'^\d{2}[A-Z]{3}\d{3}$', 'min_conf': 0.60}
+        )
+        self.assertEqual(accepted, '12ABC345')
+        self.assertEqual(conf, 0.60)
+
+        defaulted, _ = recognize_text(
+            test_image, mock_model, {'regex': r'^\d{2}[A-Z]{3}\d{3}$'}
+        )
+        self.assertEqual(defaulted, '12ABC345')
+
     def test_invalid_image(self):
         """Test error handling for invalid images."""
         mock_model = Mock()

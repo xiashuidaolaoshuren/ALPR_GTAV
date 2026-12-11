@@ -61,9 +61,37 @@ class TestPlateTrack:
         """Test marking track as lost."""
         track = PlateTrack(track_id=1, bbox=(100, 200, 300, 400), confidence=0.85)
         assert track.is_active is True
-        
+
         track.mark_lost()
         assert track.is_active is False
+
+    def test_reactivates(self):
+        """A lost track becomes active again when the same ID is seen."""
+        track = PlateTrack(track_id=7, bbox=(100, 200, 300, 400), confidence=0.85)
+        track.update_text(text="12ABC345", confidence=0.92)
+        track.mark_lost()
+
+        track.update(bbox=(110, 210, 310, 410), confidence=0.88)
+
+        assert track.is_active is True
+        assert track.id == 7
+        assert track.text == "12ABC345"
+        assert track.bbox == (110, 210, 310, 410)
+
+    def test_consecutive_misses(self):
+        """Misses accumulate while absent and restart after the track is seen."""
+        track = PlateTrack(track_id=1, bbox=(100, 200, 300, 400), confidence=0.85)
+        assert track.consecutive_misses == 0
+
+        track.mark_lost()
+        track.mark_lost()
+        assert track.consecutive_misses == 2
+
+        track.update(bbox=(105, 205, 305, 405), confidence=0.86)
+        assert track.consecutive_misses == 0
+
+        track.mark_lost()
+        assert track.consecutive_misses == 1
     
     def test_should_run_ocr_condition1_new_track(self):
         """Test Condition 1: New track (age == 0) should always run OCR."""
@@ -174,21 +202,28 @@ class TestTrackingUtils:
     """Test cases for tracking utility functions."""
     
     def test_cleanup_lost_tracks(self):
-        """Test cleanup removes only lost tracks."""
-        track1 = PlateTrack(track_id=1, bbox=(100, 200, 300, 400), confidence=0.85)
-        track2 = PlateTrack(track_id=2, bbox=(100, 200, 300, 400), confidence=0.85)
-        track3 = PlateTrack(track_id=3, bbox=(100, 200, 300, 400), confidence=0.85)
-        
-        track2.mark_lost()  # Mark track2 as lost
-        
-        tracks = {1: track1, 2: track2, 3: track3}
-        
-        cleaned = cleanup_lost_tracks(tracks, max_age=30)
-        
-        assert len(cleaned) == 2
-        assert 1 in cleaned
-        assert 2 not in cleaned  # Lost track removed
-        assert 3 in cleaned
+        """Cleanup keeps a track until it has missed max_age frames."""
+        young = PlateTrack(track_id=1, bbox=(100, 200, 300, 400), confidence=0.85)
+        long_lived = PlateTrack(track_id=2, bbox=(100, 200, 300, 400), confidence=0.85)
+        for _ in range(40):
+            long_lived.update(bbox=(100, 200, 300, 400), confidence=0.85)
+        visible = PlateTrack(track_id=3, bbox=(100, 200, 300, 400), confidence=0.85)
+
+        for _ in range(2):
+            young.mark_lost()
+            long_lived.mark_lost()
+        tracks = {1: young, 2: long_lived, 3: visible}
+
+        retained = cleanup_lost_tracks(tracks, max_age=3)
+        assert set(retained) == {1, 2, 3}
+        assert retained[1].is_active is False
+        assert retained[2].is_active is False
+
+        young.mark_lost()
+        long_lived.mark_lost()
+        expired = cleanup_lost_tracks(tracks, max_age=3)
+        assert set(expired) == {3}
+        assert expired[3].is_active is True
     
     def test_get_track_summary_empty(self):
         """Test summary with no tracks."""

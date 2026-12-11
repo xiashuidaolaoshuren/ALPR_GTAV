@@ -253,7 +253,7 @@ def _recognize_text_internal(
 
     # Extract configuration parameters with defaults
     regex_pattern = config.get("regex", r"^\d{2}[A-Z]{3}\d{3}$")  # GTA V format
-    min_conf = config.get("min_con", 0.3)
+    min_conf = config.get("min_conf", 0.3)
 
     logger.info(f"Running OCR inference with regex pattern: {regex_pattern}, min_conf: {min_conf}")
 

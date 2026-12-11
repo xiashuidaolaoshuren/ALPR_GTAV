@@ -393,8 +393,8 @@ class TestVideoFrameTracking(unittest.TestCase):
         """
         Test that lost tracks are eventually removed from the dictionary.
         
-        Note: Tracks are only removed when (!is_active AND age >= max_age).
-        Lost tracks with age < max_age are retained in case they reappear.
+        Note: Tracks are removed after max_age consecutive missed frames.
+        Lost tracks below that count are retained in case they reappear.
         """
         # Process many frames to create track with high age
         frames = self._read_video_frames(start_frame=0, num_frames=35)
@@ -420,7 +420,7 @@ class TestVideoFrameTracking(unittest.TestCase):
         # Tracks should be cleaned up
         track_count_after = len(self.pipeline.tracks)
         self.assertEqual(track_count_after, 0,
-                        f"Lost tracks with age >= {max_age} should be removed (was {track_count_before} tracks)")
+                        f"Tracks missing for {max_age} frames should be removed (was {track_count_before} tracks)")
         
         print(f"✓ Lost track (age={age_before_loss}) cleaned up after {max_age} frames")
 

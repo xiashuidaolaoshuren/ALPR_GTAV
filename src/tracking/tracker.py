@@ -44,6 +44,7 @@ class PlateTrack:
         self.ocr_confidence: float = 0.0
         self.age: int = 0  # Frames since first detection
         self.frames_since_last_ocr: int = 0
+        self.consecutive_misses: int = 0
         self.is_active: bool = True
 
     def update(self, bbox: Tuple[int, int, int, int], confidence: float) -> None:
@@ -60,6 +61,8 @@ class PlateTrack:
         """
         self.bbox = bbox
         self.detection_confidence = confidence
+        self.is_active = True
+        self.consecutive_misses = 0
         self.age += 1
         self.frames_since_last_ocr += 1
 
@@ -127,6 +130,7 @@ class PlateTrack:
         Once lost, OCR should not be run on this track (enforced by caller).
         """
         self.is_active = False
+        self.consecutive_misses += 1
 
     def __repr__(self) -> str:
         """String representation for debugging."""

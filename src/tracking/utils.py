@@ -11,27 +11,30 @@ from .tracker import PlateTrack
 
 def cleanup_lost_tracks(tracks: Dict[int, PlateTrack], max_age: int) -> Dict[int, PlateTrack]:
     """
-    Remove inactive tracks from the tracking dictionary.
+    Remove tracks that have been missing for too many consecutive frames.
 
-    This function filters out tracks that have been marked as lost
-    to prevent memory buildup and maintain a clean active track set.
+    A track is retained while it is visible and while its consecutive miss
+    count is below max_age. The caller records each miss; this function only
+    filters and never changes a track's counters.
 
     Args:
         tracks: Dictionary of track_id -> PlateTrack objects
-        max_age: Maximum number of frames a track can be lost before removal
-                 (currently unused, but reserved for future lost track grace period)
+        max_age: Consecutive missed frames after which a lost track is removed
 
     Returns:
-        Dict[int, PlateTrack]: Dictionary containing only active tracks
+        Dict[int, PlateTrack]: Tracks that are visible or still within max_age
 
     Example:
-        >>> tracks = {1: active_track, 2: lost_track}
-        >>> active_only = cleanup_lost_tracks(tracks, max_age=30)
-        >>> len(active_only)  # Only contains active tracks
-        1
+        >>> tracks = {1: active_track, 2: briefly_lost_track}
+        >>> retained = cleanup_lost_tracks(tracks, max_age=30)
+        >>> 2 in retained  # Kept until it misses 30 consecutive frames
+        True
     """
-    active_tracks = {tid: track for tid, track in tracks.items() if track.is_active}
-    return active_tracks
+    return {
+        tid: track
+        for tid, track in tracks.items()
+        if track.is_active or track.consecutive_misses < max_age
+    }
 
 
 def get_track_summary(tracks: Dict[int, PlateTrack]) -> dict:

@@ -18,7 +18,7 @@ import torch  # noqa: F401
 from src.detection.model import load_detection_model
 from src.recognition.model import load_ocr_model, recognize_text
 from src.tracking.tracker import PlateTrack
-from src.tracking.utils import get_track_summary
+from src.tracking.utils import cleanup_lost_tracks, get_track_summary
 
 logger = logging.getLogger(__name__)
 
@@ -310,15 +310,10 @@ class ALPRPipeline:
             self.tracks[track_id].mark_lost()
             logger.debug(f"Track {track_id} marked as lost")
 
-        # Remove inactive tracks older than max_age
+        # Remove tracks missing for max_age consecutive frames
         max_age = self.config["tracking"].get("max_age", 30)
         initial_count = len(self.tracks)
-
-        self.tracks = {
-            tid: track
-            for tid, track in self.tracks.items()
-            if track.is_active or track.age < max_age
-        }
+        self.tracks = cleanup_lost_tracks(self.tracks, max_age)
 
         removed_count = initial_count - len(self.tracks)
         if removed_count > 0:
