@@ -52,7 +52,7 @@ Order is **backend-first**: the results/cancel/recovery contracts constrain what
 | `server/__main__.py`, `server/app.py` | create | Argument parsing (`--device`, host/port), app factory, static mount | `python -m server`, `create_app(...)` | provisional |
 | `server/models.py` | create | Load video pipeline, image detector and shared OCR; actual device report; inference lock | `ModelHost` | provisional |
 | `server/results.py` | create | Per-track best-reading aggregation; summary JSON/CSV | `BestReadings`, `TrackSummary` | provisional |
-| `server/encode.py` | create | Codec fallback, FFmpeg conversion, video integrity check | `VideoEncoder`, `ffmpeg_available()` | provisional |
+| `server/encode.py` | create | Codec fallback, FFmpeg conversion, video integrity check and partial-file cleanup | `VideoEncoder`, `VideoEncoder.discard()`, `ffmpeg_available()` | provisional |
 | `server/jobs/store.py` | create | Job folder layout, `job.json`, settings, retention, recovery scan | `JobStore` | provisional |
 | `server/jobs/runner.py` | create | Per-job run: reset, frames, draw, encode, exports, cancel checks | `run_job(...)` | provisional |
 | `server/jobs/manager.py` | create | FIFO worker thread, status transitions, cancel/finalize cutoff | `JobManager` | provisional |
@@ -172,9 +172,9 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### T5 — Video encoding with codec fallback
 
-- [ ] **Do:** Move the codec fallback (avc1 → H264 → X264 → mp4v + FFmpeg convert) and FFmpeg check from the GUI wrapper into `server/encode.py` without Streamlit. Add an integrity check on the output.
+- [x] **Do:** Move the codec fallback (avc1 → H264 → X264 → mp4v + FFmpeg convert) and FFmpeg check from the GUI wrapper into `server/encode.py` without Streamlit. Add an integrity check on the output.
 - **Consumes:** `gui/utils/pipeline_wrapper.py` logic (read-only; do not edit `gui/`).
-- **Produces:** `VideoEncoder(path, fps, w, h)` with `.write(frame)` and `.finalize() -> EncodeResult(path|None, warnings)`; `ffmpeg_available()`.
+- **Produces:** `VideoEncoder(path, fps, w, h)` with `.write(frame)`, `.finalize() -> EncodeResult(path|None, warnings)`, and `.discard()` for partial-file cleanup; `ffmpeg_available()`.
 - **Acceptance:**
   - Without FFmpeg and with only mp4v, finalize returns a path plus a "may not play in browsers" warning.
   - Total failure or a corrupt file returns `path=None` plus a warning and no exception.
@@ -188,7 +188,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 #### T6 — Job store, runner and manager
 
 - [ ] **Do:** Implement the job folder layout (§5.4), the FIFO single worker, the per-job runner, cancellation, the finalizing phase, input cleanup and restart recovery.
-- **Consumes:** `ModelHost` (T4), `BestReadings` (T2), the shared exports (T3), `VideoEncoder` (T5), `ALPRPipeline.reset()` (T1), `draw_tracks_on_frame`, `VideoReader`.
+- **Consumes:** `ModelHost` (T4), `BestReadings` (T2), the shared exports (T3), `VideoEncoder` and its `discard()` cleanup (T5), `ALPRPipeline.reset()` (T1), `draw_tracks_on_frame`, `VideoReader`.
 - **Produces:**
   - `JobStore` (create, load, list, delete, recover).
   - `JobManager.submit(file, settings) -> Job`, `.cancel(id)`, `.get(id)`.
@@ -432,3 +432,4 @@ Per subtask, obey **`TDD suitable`**: `yes` is strict test-driven-development; `
 | 2026-12-12 | Initial plan from the revised spec | — |
 | 2026-12-12 | T3 verification names `tests/unit/test_exports.py`; rounding happens when frame results are built, not in the exports | equivalent |
 | 2026-12-13 | T4 adds opt-in pipeline device override and OCR device result; T4 supplies the FFmpeg probe reused by T5 | material (agreed) |
+| 2026-12-13 | T5 adds VideoEncoder.discard() for cancellation; T5 probes codecs at construction and adjusts FFmpeg flags (4:2:0, even size, faststart, no audio) | material (agreed) |
