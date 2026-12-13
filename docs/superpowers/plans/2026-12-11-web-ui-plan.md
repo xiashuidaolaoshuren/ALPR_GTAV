@@ -98,7 +98,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### T1 — Pipeline reset clears ByteTrack state
 
-- [ ] **Do:** Make `ALPRPipeline.reset()` also reset the Ultralytics tracker so a second job starts with fresh IDs. Write the reset test first.
+- [x] **Do:** Make `ALPRPipeline.reset()` also reset the Ultralytics tracker so a second job starts with fresh IDs. Write the reset test first.
 - **Consumes:** `ALPRPipeline.reset()`, `detection_model.track(..., persist=True)`.
 - **Produces:** `reset()` guarantees fresh tracker IDs and a fresh frame count for the next video.
 - **Acceptance:**
@@ -114,7 +114,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### T2 — Best-reading aggregation and summary outputs
 
-- [ ] **Do:** Pure module that ingests per-frame track observations and keeps, per track, the valid reading with the highest raw OCR confidence. It serializes `summary.json` and `summary.csv`.
+- [x] **Do:** Pure module that ingests per-frame track observations and keeps, per track, the valid reading with the highest raw OCR confidence. It serializes `summary.json` and `summary.csv`.
 - **Consumes:** `PlateTrack` fields (`id`, `text`, `ocr_confidence`), the frame index, and the sighting start.
 - **Produces:** `BestReadings.observe(frame_idx, tracks) -> list[TrackSummary]` (returns the rows created or improved this frame, which become `plate` events); `.rows()`, `.to_json()`, `.to_csv()`. `TrackSummary` = `{track_id, text, confidence, first_frame, best_frame}`.
 - **Acceptance:** Per spec §5.3 and §8:
