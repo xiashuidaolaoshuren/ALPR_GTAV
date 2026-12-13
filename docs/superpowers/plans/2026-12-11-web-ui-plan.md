@@ -45,7 +45,8 @@ Order is **backend-first**: the results/cancel/recovery contracts constrain what
 
 | Path | Create/Modify | Responsibility | Public surface | Status |
 |---|---|---|---|---|
-| `src/pipeline/alpr_pipeline.py` | modify | `reset()` also resets ByteTrack state | `ALPRPipeline.reset()` | verified |
+| `src/pipeline/alpr_pipeline.py` | modify | `reset()` also resets ByteTrack state; T4 adds an opt-in pre-load device override and stores the OCR-selected device | `ALPRPipeline.reset()`, `ALPRPipeline(config_path, *, device_override=None)` | verified |
+| `src/recognition/model.py` | modify | T4 adds an opt-in return of the device selected by the existing OCR loader | `load_ocr_model(config, *, return_device=False)` | provisional |
 | `src/pipeline/exports.py` | create | Shared detailed JSON/CSV export (CLI schemas); raising variants | `export_json`, `export_csv` (raise on failure) | provisional |
 | `scripts/process_video.py` | modify | Call shared exports and keep CLI log-and-continue behavior | unchanged CLI | verified |
 | `server/__main__.py`, `server/app.py` | create | Argument parsing (`--device`, host/port), app factory, static mount | `python -m server`, `create_app(...)` | provisional |
@@ -76,7 +77,8 @@ Order is **backend-first**: the results/cancel/recovery contracts constrain what
 
 | Path | Why sensitive | Behavior that must stay intact |
 |---|---|---|
-| `src/pipeline/alpr_pipeline.py` | Core shared by CLI, GUI and tests | `reset()` still clears tracks and frame count; the first `process_frame` after construction is unaffected; `tests/integration/test_pipeline_integration.py::test_pipeline_reset` passes |
+| `src/pipeline/alpr_pipeline.py` | Core shared by CLI, GUI and tests | `reset()` still clears tracks and frame count; the first `process_frame` after construction is unaffected; construction without `device_override` keeps the YAML device and the existing one-argument OCR loader call; `tests/integration/test_pipeline_integration.py::test_pipeline_reset` passes |
+| `src/recognition/model.py` | Shared OCR loader used by the pipeline, image path and tests | `load_ocr_model(config)` still returns only the model; the opt-in tuple is returned only after a successful constructor call |
 | `scripts/process_video.py` | Public CLI | Same output files, schemas, rounding and log-on-export-failure behavior |
 | `requirements.txt`, `pyproject.toml`, `uv.lock` | Locked environment; ByteTrack reset depends on the Ultralytics version | Existing installs keep working; `streamlit` stays until T17 |
 | `gui/` | Legacy still live until the gate | Untouched until T17 |
@@ -148,7 +150,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### T4 — Server skeleton, models, devices, health and settings
 
-- [ ] **Do:** Create the FastAPI app and `python -m server --device cuda|cpu`. It loads the video pipeline, a separate image detector and the shared OCR once (failing fast if models are missing), and holds the inference lock. It serves `GET /api/health` and `GET /api/settings`, and serves the built `web/dist` when present. Add deps.
+- [x] **Do:** Create the FastAPI app and `python -m server --device cuda|cpu`. It loads the video pipeline, a separate image detector and the shared OCR once (failing fast if models are missing), and holds the inference lock. It serves `GET /api/health` and `GET /api/settings`, and serves the built `web/dist` when present. Add deps.
 - **Consumes:** `ALPRPipeline`, `load_detection_model`, the OCR model from the pipeline, `configs/pipeline_config.yaml`.
 - **Produces:**
   - `create_app(host: ModelHost | None)` (tests inject a fake host).
@@ -429,3 +431,4 @@ Per subtask, obey **`TDD suitable`**: `yes` is strict test-driven-development; `
 |---|---|---|
 | 2026-12-12 | Initial plan from the revised spec | — |
 | 2026-12-12 | T3 verification names `tests/unit/test_exports.py`; rounding happens when frame results are built, not in the exports | equivalent |
+| 2026-12-13 | T4 adds opt-in pipeline device override and OCR device result; T4 supplies the FFmpeg probe reused by T5 | material (agreed) |

@@ -50,7 +50,7 @@ class ALPRPipeline:
         ...         print(f"Track {track_id}: {track.text} ({track.ocr_confidence:.2f})")
     """
 
-    def __init__(self, config_path: str):
+    def __init__(self, config_path: str, *, device_override: str | None = None):
         """
         Initialize ALPR pipeline with configuration.
 
@@ -58,6 +58,9 @@ class ALPRPipeline:
 
         Args:
             config_path: Path to pipeline configuration YAML file
+            device_override: Optional ``cpu`` or ``cuda`` selection applied to
+                detection and OCR before either model is loaded. The YAML file
+                is still validated as written.
 
         Raises:
             FileNotFoundError: If config file doesn't exist
@@ -113,6 +116,15 @@ class ALPRPipeline:
             logger.error(f"Configuration validation failed: {e}")
             raise
 
+        if device_override is not None:
+            if device_override not in {"cpu", "cuda"}:
+                raise ValueError(
+                    "device_override must be 'cpu' or 'cuda', "
+                    f"got {device_override!r}"
+                )
+            self.config["detection"]["device"] = device_override
+            self.config["recognition"]["use_gpu"] = device_override == "cuda"
+
         # Initialize detection model
         logger.info("Loading detection model...")
         try:
@@ -128,7 +140,13 @@ class ALPRPipeline:
         # Initialize OCR model
         logger.info("Loading OCR model...")
         try:
-            self.ocr_model = load_ocr_model(self.config["recognition"])
+            if device_override is None:
+                self.ocr_model = load_ocr_model(self.config["recognition"])
+                self.ocr_device = None
+            else:
+                self.ocr_model, self.ocr_device = load_ocr_model(
+                    self.config["recognition"], return_device=True
+                )
             logger.info("✓ OCR model loaded")
         except Exception as e:
             logger.error(f"Failed to load OCR model: {e}")
