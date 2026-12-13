@@ -14,8 +14,6 @@ import argparse
 import sys
 import logging
 from pathlib import Path
-import json
-import csv
 from typing import Dict, List
 import time
 
@@ -27,6 +25,7 @@ sys.path.insert(0, str(project_root))
 
 from src.pipeline.utils import draw_tracks_on_frame
 from src.pipeline.alpr_pipeline import ALPRPipeline
+from src.pipeline import exports
 from src.utils.video_io import VideoReader, VideoWriter
 
 
@@ -320,22 +319,15 @@ def process_video(args):
 
 def export_json(results: List[Dict], output_path: str, stats: Dict):
     """
-    Export results to JSON file.
+    Export results to JSON file, logging rather than raising on failure.
 
     Args:
         results: List of frame results
         output_path: Path to output JSON file
         stats: Processing statistics
     """
-    output_data = {"statistics": stats, "frames": results}
-
     try:
-        output_file = Path(output_path)
-        output_file.parent.mkdir(parents=True, exist_ok=True)
-
-        with open(output_file, "w", encoding="utf-8") as f:
-            json.dump(output_data, f, indent=2, ensure_ascii=False)
-
+        exports.export_json(results, output_path, stats)
         logger.info(f"✓ Results exported to JSON: {output_path}")
     except Exception as e:
         logger.error(f"Failed to export JSON: {e}")
@@ -343,55 +335,14 @@ def export_json(results: List[Dict], output_path: str, stats: Dict):
 
 def export_csv(results: List[Dict], output_path: str):
     """
-    Export results to CSV file.
+    Export results to CSV file, logging rather than raising on failure.
 
     Args:
         results: List of frame results
         output_path: Path to output CSV file
     """
     try:
-        output_file = Path(output_path)
-        output_file.parent.mkdir(parents=True, exist_ok=True)
-
-        with open(output_file, "w", newline="", encoding="utf-8") as f:
-            writer = csv.writer(f)
-
-            # Write header
-            writer.writerow(
-                [
-                    "frame",
-                    "timestamp",
-                    "track_id",
-                    "text",
-                    "ocr_confidence",
-                    "detection_confidence",
-                    "x1",
-                    "y1",
-                    "x2",
-                    "y2",
-                    "age",
-                ]
-            )
-
-            # Write data
-            for frame_result in results:
-                for track in frame_result["tracks"]:
-                    writer.writerow(
-                        [
-                            frame_result["frame"],
-                            f"{frame_result['timestamp']:.2f}",
-                            track["id"],
-                            track["text"] or "",
-                            track["ocr_confidence"],
-                            track["detection_confidence"],
-                            track["bbox"][0],
-                            track["bbox"][1],
-                            track["bbox"][2],
-                            track["bbox"][3],
-                            track["age"],
-                        ]
-                    )
-
+        exports.export_csv(results, output_path)
         logger.info(f"✓ Results exported to CSV: {output_path}")
     except Exception as e:
         logger.error(f"Failed to export CSV: {e}")

@@ -134,17 +134,17 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### T3 — Shared export helpers
 
-- [ ] **Do:** Extract the detailed JSON/CSV export from `scripts/process_video.py` into a shared module with raising behavior for the server. Keep CLI behavior (log, don't raise) unchanged.
+- [x] **Do:** Extract the detailed JSON/CSV export from `scripts/process_video.py` into a shared module with raising behavior for the server. Keep CLI behavior (log, don't raise) unchanged.
 - **Consumes:** existing `export_json(results, path, stats)` / `export_csv(results, path)` schemas.
 - **Produces:** `src/pipeline/exports.py` `export_json`/`export_csv` that raise on failure; the CLI wraps them with its existing logging.
 - **Acceptance:**
-  - Output for a fixed input is byte-identical to the old CLI output (rounding to 3 places, header, `timestamp:.2f`).
+  - Output for a fixed input is byte-identical to the old CLI output (header, `timestamp:.2f`; the 3-place rounding happens when frame results are built, not in the exports).
   - A failing write raises on the shared function.
   - The CLI still logs and continues.
 - **Blocked by:** —
 - **Plan mode:** skip
 - **TDD suitable:** partial (a characterization test pins the old output *before* the move, then the move is a stay-green refactor; the new raising behavior is test-first)
-- **Verification:** `python -m pytest tests/unit -k export`; diff CLI output before and after on a recorded fixture.
+- **Verification:** `python -m pytest tests/unit/test_exports.py tests/integration/test_batch_video_processing.py -k export`; the characterization golden fixture is the before/after byte check.
 
 #### T4 — Server skeleton, models, devices, health and settings
 
@@ -428,3 +428,4 @@ Per subtask, obey **`TDD suitable`**: `yes` is strict test-driven-development; `
 | Date | Change | Kind |
 |---|---|---|
 | 2026-12-12 | Initial plan from the revised spec | — |
+| 2026-12-12 | T3 verification names `tests/unit/test_exports.py`; rounding happens when frame results are built, not in the exports | equivalent |
