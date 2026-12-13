@@ -333,9 +333,20 @@ class ALPRPipeline:
 
     def reset(self) -> None:
         """
-        Reset pipeline state (clear all tracks and counters).
+        Reset pipeline state so a new video starts clean.
 
-        Useful when starting to process a new video or after processing is complete.
+        Clears all tracks and the frame counter, and resets Ultralytics'
+        ByteTrack state (``detection_model.predictor.trackers``) so the next
+        video starts with fresh track IDs. Tracker state only exists after the
+        first tracked frame, so resetting an unused pipeline is safe.
+
+        Useful when starting to process a new video with the same pipeline
+        instance, and before every server job.
+
+        Raises:
+            RuntimeError: If frames were tracked but the Ultralytics tracker
+                cannot be found or reset, because track IDs would otherwise
+                carry over between videos.
 
         Example:
             >>> pipeline.reset()
@@ -345,7 +356,23 @@ class ALPRPipeline:
         logger.info("Resetting pipeline state")
         self.tracks.clear()
         self.frame_count = 0
+        self._reset_tracker()
         logger.info("Pipeline reset complete")
+
+    def _reset_tracker(self) -> None:
+        """Reset Ultralytics' ByteTrack state so the next video starts with track ID 1."""
+        predictor = getattr(self.detection_model, "predictor", None)
+        if predictor is None:
+            return  # No frame tracked yet, so no tracker state exists
+        trackers = getattr(predictor, "trackers", None)
+        if not trackers or not all(callable(getattr(t, "reset", None)) for t in trackers):
+            raise RuntimeError(
+                "ByteTrack state was not reset: no usable tracker found at "
+                "detection_model.predictor.trackers. The Ultralytics internals may "
+                "have changed, so track IDs may carry over between videos."
+            )
+        for tracker in trackers:
+            tracker.reset()
 
     def get_statistics(self) -> dict:
         """
