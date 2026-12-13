@@ -10,8 +10,9 @@ opencv-python>=4.8.0
 
 # OCR - PaddlePaddle
 # CPU build pinned: PyPI's paddlepaddle-gpu for Windows stops at 2.6.2, which PaddleOCR 3.x
-# rejects; the Paddle 3.x GPU wheels fail to load their bundled cuDNN DLLs on Windows, and
-# Paddle 3.3 CPU breaks OCR inference (oneDNN PIR error). 3.2.2 CPU is the combination that works.
+# rejects; Paddle 3.x GPU wheels from the cu126 index pull nvidia-cudnn-cu12 (9.5.1.17), which
+# collides by DLL basename with torch's bundled cuDNN (9.10.2.21) on Windows (WinError 127);
+# and Paddle 3.3 CPU breaks OCR inference (oneDNN PIR error). 3.2.2 CPU works reliably.
 paddlepaddle==3.2.2
 paddleocr==3.8.0  # PaddleOCR 3.x API (device=..., predict()); verified with paddlepaddle 3.2.2
 

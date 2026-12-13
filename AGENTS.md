@@ -26,8 +26,8 @@ GTA V Automatic License Plate Recognition (course project, AIST4010). Video fram
 - Python 3.12 (`pyproject.toml` requires `>=3.12,<3.14`). Windows is the primary platform; use forward slashes or `pathlib`.
 - There is no checked-in virtualenv. Dependencies are in `requirements.txt` / `pyproject.toml` (uv config targets CUDA 12.6 wheels on Windows).
 - `datasets/`, `outputs/`, `runs/` and all `*.pt` weights except `models/detection/yolov8_finetuned_v2_best.pt` are gitignored and exist only on the author's machine. Never assume they exist in a fresh checkout, and never commit them.
-- Import `torch` before `paddle`/`paddleocr` (Windows DLL load-order issue; see the existing comments).
-- OCR runs on **CPU** with `paddlepaddle==3.2.2` + `paddleocr` 3.x. Paddle 3.x GPU wheels do not load on Windows (cuDNN DLL error), PyPI's Windows `paddlepaddle-gpu` stops at 2.6.2 (too old for PaddleOCR 3.x), and Paddle 3.3 CPU breaks OCR inference with a oneDNN PIR error. `recognition.use_gpu: true` therefore falls back to CPU with a warning.
+- Import `torch` before `paddle`/`paddleocr` (legacy Windows DLL load-order workaround; note that with `torch 2.9.0+cu126` and `paddlepaddle-gpu` 3.x, `torch` bundles cuDNN `9.10.2.21` while `paddlepaddle-gpu` pulls `nvidia-cudnn-cu12` `9.5.1.17`—Windows deduplicates DLLs by basename, so loading both in one process hits `WinError 127` on `cudnn_cnn64_9.dll` regardless of import order).
+- OCR runs on **CPU** with `paddlepaddle==3.2.2` + `paddleocr` 3.x. PyPI's Windows `paddlepaddle-gpu` stops at 2.6.2 (too old for PaddleOCR 3.x), Paddle 3.x GPU wheels from Paddle's `cu126` index collide with PyTorch's cuDNN 9 DLLs in the same process (`WinError 127`), and Paddle 3.3 CPU breaks OCR inference with a oneDNN PIR error. `recognition.use_gpu: true` therefore falls back to CPU with a warning.
 
 ## Commands
 
