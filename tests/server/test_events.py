@@ -219,3 +219,38 @@ def test_cancel_during_replay(tmp_path):
         {"id": 1, "type": "progress", "data": progress},
         {"id": 4, "type": "done", "data": {"status": "cancelled"}},
     ]
+
+
+def test_cancel_caught_up(tmp_path):
+    """A reader caught up on a long plate still receives the later cancellation."""
+    log = EventLog(tmp_path)
+    progress = {"frame": 1, "total": 2, "fps": 4, "phase": "processing"}
+    plate = {
+        "track_id": 4,
+        "text": "12ABC345" + ("X" * 400),
+        "confidence": 0.91,
+        "first_frame": 1,
+        "best_frame": 1,
+    }
+    log.append("progress", progress)
+    log.append("plate", plate)
+
+    async def follow():
+        stream = log.stream(0)
+        first = await anext(stream)
+        second = await anext(stream)
+        cancelled_id = log.append("done", {"status": "cancelled"})
+        third = await anext(stream)
+        with pytest.raises(StopAsyncIteration):
+            await anext(stream)
+        return first, second, cancelled_id, third
+
+    first, second, cancelled_id, third = asyncio.run(asyncio.wait_for(follow(), timeout=2))
+    assert (first.event, first.id) == ("progress", "1")
+    assert (second.event, second.id) == ("plate", "2")
+    assert cancelled_id == 3
+    assert (third.event, third.id, json.loads(third.data)) == (
+        "done",
+        "3",
+        {"status": "cancelled"},
+    )

@@ -1,0 +1,428 @@
+"""Tests for one video job run."""
+
+import copy
+import json
+import threading
+import time
+
+import numpy as np
+import pytest
+
+from server.encode import EncodeResult
+from server.events import EventLog
+from server.jobs.runner import run_job
+from server.jobs.store import JobStore
+from src.tracking.tracker import PlateTrack
+
+
+class ScriptedPipeline:
+    """A pipeline whose calls and config changes are recorded."""
+
+    def __init__(self):
+        self.config = {
+            "detection": {"confidence_threshold": 0.25},
+            "tracking": {"max_age": 30},
+        }
+        self.tracks = {}
+        self.frame_count = 7
+        self.reset_calls = 0
+        self.seen_thresholds = []
+        self.frames = None
+
+    def reset(self):
+        self.reset_calls += 1
+        self.tracks = {}
+        self.frame_count = 0
+
+    def process_frame(self, frame):
+        assert self.reset_calls == 1
+        assert frame.shape == (4, 6, 3)
+        self.seen_thresholds.append(self.config["detection"]["confidence_threshold"])
+        self.frame_count += 1
+        if self.frames is not None:
+            self.tracks = self.frames[self.frame_count - 1]
+            return self.tracks
+        track = PlateTrack(self.frame_count, (1, 1, 3, 3), 0.8)
+        self.tracks = {track.id: track}
+        return self.tracks
+
+
+class Host:
+    def __init__(self, pipeline):
+        self.pipeline = pipeline
+        self.base_config = copy.deepcopy(pipeline.config)
+        self.lock = threading.Lock()
+
+
+class RecordingReader:
+    def __init__(self):
+        self.fps = 10
+        self.total_frames = 2
+        self.width = 6
+        self.height = 4
+        self.released = False
+        self.frames = None
+
+    def read_frames(self, sample_rate):
+        assert sample_rate == 1
+        frames = self.frames or [np.zeros((4, 6, 3), dtype=np.uint8) for _ in range(2)]
+        for index, frame in enumerate(frames):
+            yield index, frame
+
+    def release(self):
+        self.released = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.release()
+
+
+class RecordingEncoder:
+    def __init__(self, result=None):
+        self.frames = []
+        self.discarded = False
+        self.result = result or EncodeResult(None, [])
+
+    def write(self, frame):
+        self.frames.append(frame.copy())
+
+    def finalize(self):
+        return self.result
+
+    def discard(self):
+        self.discarded = True
+
+
+def test_job_isolation(tmp_path):
+    """A run resets the pipeline, uses its settings, and releases the reader."""
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+    store = JobStore(tmp_path / "jobs")
+    job = store.create(source, {"detection.confidence_threshold": 0.6})
+    pipeline = ScriptedPipeline()
+    original = copy.deepcopy(pipeline.config)
+    host = Host(pipeline)
+    reader = RecordingReader()
+    encoder = RecordingEncoder()
+    started = threading.Event()
+    release = threading.Event()
+    original_process = pipeline.process_frame
+
+    def process_and_pause(frame):
+        started.set()
+        assert release.wait(timeout=2)
+        return original_process(frame)
+
+    pipeline.process_frame = process_and_pause
+
+    def run_while_locked():
+        assert started.wait(timeout=2)
+        assert not host.lock.acquire(blocking=False)
+        release.set()
+
+    checker = threading.Thread(target=run_while_locked)
+    checker.start()
+    run_job(
+        job,
+        store.root / job.id,
+        host,
+        EventLog(store.root / job.id),
+        reader_factory=lambda path: reader,
+        encoder_factory=lambda path, fps, width, height: encoder,
+    )
+    checker.join(timeout=2)
+
+    assert not checker.is_alive()
+    assert pipeline.reset_calls == 1
+    assert pipeline.seen_thresholds == [0.6, 0.6]
+    assert pipeline.frame_count == 0
+    assert pipeline.tracks == {}
+    assert pipeline.config == original
+    assert reader.released
+    assert not host.lock.locked()
+    with pytest.raises(ValueError):
+        run_job(
+            store.create(source, {"missing.key": 1}),
+            store.root,
+            host,
+            EventLog(tmp_path / "unused"),
+            reader_factory=lambda path: reader,
+            encoder_factory=lambda path, fps, width, height: encoder,
+        )
+
+
+def test_job_updates(tmp_path, monkeypatch):
+    """Each frame emits progress and only improved readings, then writes its annotation."""
+    drawn = []
+
+    def draw(frame, tracks, **_kwargs):
+        drawn.append((tracks, frame.copy()))
+        marked = frame.copy()
+        marked[0, 0] = (9, 8, 7)
+        return marked
+
+    monkeypatch.setattr("server.jobs.runner.draw_tracks_on_frame", draw)
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+    store = JobStore(tmp_path / "jobs")
+    job = store.create(source, {})
+    pipeline = ScriptedPipeline()
+    pipeline.frames = [
+        _tracks((1, "12ABC345", 0.40, True), (2, None, 0.0, False)),
+        _tracks((1, "12ABC345", 0.40, True), (2, "99XYZ999", 0.70, True)),
+        _tracks((1, "12ABC345", 0.91, True), (2, "", 0.99, True)),
+    ]
+    reader = RecordingReader()
+    reader.frames = [np.full((4, 6, 3), index, dtype=np.uint8) for index in (1, 2, 3)]
+    reader.total_frames = 3
+    encoder = RecordingEncoder()
+    events = EventLog(store.root / job.id)
+    started = time.perf_counter()
+
+    run_job(
+        job,
+        store.root / job.id,
+        Host(pipeline),
+        events,
+        reader_factory=lambda path: reader,
+        encoder_factory=lambda path, fps, width, height: encoder,
+    )
+
+    records = events.replay(0)
+    progress = [record for record in records if record["type"] == "progress"]
+    plates = [record for record in records if record["type"] == "plate"]
+    assert [item["data"]["frame"] for item in progress] == [1, 2, 3]
+    assert all(
+        item["data"]["total"] == 3 and item["data"]["phase"] == "processing"
+        for item in progress
+    )
+    assert all(item["data"]["fps"] > 0 for item in progress)
+    assert time.perf_counter() - started < 1
+    assert [item["data"]["text"] for item in plates] == ["12ABC345", "99XYZ999", "12ABC345"]
+    assert plates[0]["data"] == {
+        "track_id": 1,
+        "text": "12ABC345",
+        "confidence": 0.4,
+        "first_frame": 0,
+        "best_frame": 0,
+    }
+    assert plates[2]["data"]["confidence"] == 0.91
+    assert plates[2]["data"]["best_frame"] == 2
+    assert [list(tracks) for tracks, _frame in drawn] == [[1, 2], [1, 2], [1, 2]]
+    assert drawn[0][0][2].is_active is False
+    assert all(tuple(frame[0, 0]) == (9, 8, 7) for frame in encoder.frames)
+    assert len(encoder.frames) == len(drawn)
+    assert json.dumps(records).count("99XYZ999") == 1
+
+
+def test_job_summary(tmp_path, monkeypatch):
+    """Persisted summaries match the winning readings, including an empty result."""
+    monkeypatch.setattr(
+        "server.jobs.runner.draw_tracks_on_frame", lambda frame, tracks, **_kwargs: frame
+    )
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+    store = JobStore(tmp_path / "jobs")
+    job = store.create(source, {})
+    pipeline = ScriptedPipeline()
+    pipeline.frames = [
+        _tracks((1, "12ABC345", 0.4, True)),
+        _tracks((1, "12ABC345", 0.91, True)),
+        _tracks((1, None, 0.0, False)),
+    ]
+    reader = RecordingReader()
+    reader.total_frames = 3
+    job_dir = store.root / job.id
+
+    run_job(
+        job,
+        job_dir,
+        Host(pipeline),
+        EventLog(job_dir),
+        reader_factory=lambda path: reader,
+        encoder_factory=lambda path, fps, width, height: RecordingEncoder(),
+    )
+
+    live = [
+        record["data"]
+        for record in EventLog(job_dir).replay(0)
+        if record["type"] == "plate"
+    ]
+    winner = {
+        "track_id": 1,
+        "text": "12ABC345",
+        "confidence": 0.91,
+        "first_frame": 0,
+        "best_frame": 1,
+    }
+    assert json.loads((job_dir / "summary.json").read_text(encoding="utf-8")) == [winner]
+    assert live[-1] == winner
+    assert (job_dir / "summary.csv").read_text(encoding="utf-8") == (
+        "track_id,text,confidence,first_frame,best_frame\n1,12ABC345,0.91,0,1\n"
+    )
+
+    empty = store.create(source, {})
+    empty_pipeline = ScriptedPipeline()
+    empty_pipeline.frames = [_tracks((1, None, 0.0, True))]
+    empty_reader = RecordingReader()
+    empty_reader.frames = [np.zeros((4, 6, 3), dtype=np.uint8)]
+    empty_reader.total_frames = 1
+    empty_dir = store.root / empty.id
+    run_job(
+        empty,
+        empty_dir,
+        Host(empty_pipeline),
+        EventLog(empty_dir),
+        reader_factory=lambda path: empty_reader,
+        encoder_factory=lambda path, fps, width, height: RecordingEncoder(),
+    )
+    assert json.loads((empty_dir / "summary.json").read_text(encoding="utf-8")) == []
+    assert (empty_dir / "summary.csv").read_text(encoding="utf-8") == (
+        "track_id,text,confidence,first_frame,best_frame\n"
+    )
+
+
+def test_job_details(tmp_path, monkeypatch):
+    """Detailed exports use the CLI frame schema and survive later track mutation."""
+    monkeypatch.setattr(
+        "server.jobs.runner.draw_tracks_on_frame", lambda frame, tracks, **_kwargs: frame
+    )
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+    store = JobStore(tmp_path / "jobs")
+    job = store.create(source, {})
+    pipeline = ScriptedPipeline()
+    first = _tracks((1, "12ABC345", 0.8126, True), (2, None, 0.0, False))
+    second = _tracks((1, "", 0.2, True))
+    pipeline.frames = [first, second]
+    reader = RecordingReader()
+    reader.frames = [np.zeros((4, 6, 3), dtype=np.uint8) for _ in range(2)]
+    reader.fps = 10
+    reader.total_frames = 8
+    job_dir = store.root / job.id
+    started = time.perf_counter()
+
+    run_job(
+        job,
+        job_dir,
+        Host(pipeline),
+        EventLog(job_dir),
+        reader_factory=lambda path: reader,
+        encoder_factory=lambda path, fps, width, height: RecordingEncoder(),
+    )
+    first[1].text = "MUTATED"
+
+    payload = json.loads((job_dir / "plates.json").read_text(encoding="utf-8"))
+    stats = payload["statistics"]
+    assert payload["frames"] == [
+        {
+            "frame": 0,
+            "timestamp": 0.0,
+            "tracks": [
+                {
+                    "id": 1,
+                    "text": "12ABC345",
+                    "ocr_confidence": 0.813,
+                    "detection_confidence": 0.8,
+                    "bbox": [1, 1, 3, 3],
+                    "age": 0,
+                }
+            ],
+        },
+        {
+            "frame": 1,
+            "timestamp": 0.1,
+            "tracks": [
+                {
+                    "id": 1,
+                    "text": "",
+                    "ocr_confidence": 0.0,
+                    "detection_confidence": 0.8,
+                    "bbox": [1, 1, 3, 3],
+                    "age": 0,
+                }
+            ],
+        },
+    ]
+    assert stats["frames_processed"] == 2
+    assert stats["total_frames"] == 8
+    assert stats["sample_rate"] == 1
+    assert stats["plates_detected"] == 2
+    assert stats["plates_recognized"] == 2
+    assert stats["unique_plates"] == 1
+    assert 0 <= stats["elapsed_time"] <= time.perf_counter() - started
+    assert stats["fps"] == stats["frames_processed"] / stats["elapsed_time"]
+    assert (job_dir / "plates.csv").read_text(encoding="utf-8") == (
+        "frame,timestamp,track_id,text,ocr_confidence,detection_confidence,x1,y1,x2,y2,age\n"
+        "0,0.00,1,12ABC345,0.813,0.8,1,1,3,3,0\n"
+        "1,0.10,1,,0.0,0.8,1,1,3,3,0\n"
+    )
+
+
+def test_job_video_result(tmp_path, monkeypatch):
+    """The actual encoder output and warnings are recorded without losing data."""
+    monkeypatch.setattr(
+        "server.jobs.runner.draw_tracks_on_frame", lambda frame, tracks, **_kwargs: frame
+    )
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+    store = JobStore(tmp_path / "jobs")
+
+    fallback = store.create(source, {})
+    fallback_dir = store.root / fallback.id
+    output = fallback_dir / "annotated.avi"
+    reader = RecordingReader()
+    reader.total_frames = 2
+    run_job(
+        fallback,
+        fallback_dir,
+        Host(ScriptedPipeline()),
+        EventLog(fallback_dir),
+        reader_factory=lambda path: reader,
+        encoder_factory=lambda path, fps, width, height: RecordingEncoder(
+            EncodeResult(output, ["Video may not play in browsers."])
+        ),
+    )
+
+    assert fallback.video_info == {
+        "fps": 10,
+        "width": 6,
+        "height": 4,
+        "total_frames": 2,
+        "output": "annotated.avi",
+    }
+    assert fallback.warnings == ["Video may not play in browsers."]
+    assert (fallback_dir / "summary.json").is_file()
+
+    broken = store.create(source, {})
+    broken_dir = store.root / broken.id
+    broken_reader = RecordingReader()
+    broken_reader.frames = [np.zeros((4, 6, 3), dtype=np.uint8)]
+    broken_reader.total_frames = 1
+    run_job(
+        broken,
+        broken_dir,
+        Host(ScriptedPipeline()),
+        EventLog(broken_dir),
+        reader_factory=lambda path: broken_reader,
+        encoder_factory=lambda path, fps, width, height: RecordingEncoder(
+            EncodeResult(None, ["Video could not be created."])
+        ),
+    )
+
+    assert broken.video_info["output"] is None
+    assert broken.warnings == ["Video could not be created."]
+    assert (broken_dir / "summary.json").is_file()
+    assert (broken_dir / "plates.json").is_file()
+
+
+def _tracks(*specs):
+    tracks = {}
+    for track_id, text, confidence, active in specs:
+        track = PlateTrack(track_id, (1, 1, 3, 3), 0.8)
+        track.update_text(text, confidence)
+        track.is_active = active
+        tracks[track_id] = track
+    return tracks

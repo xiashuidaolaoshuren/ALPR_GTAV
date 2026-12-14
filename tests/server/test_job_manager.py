@@ -1,0 +1,647 @@
+"""Tests for the single-worker job manager."""
+
+import copy
+import json
+import threading
+import time
+
+import numpy as np
+import pytest
+
+from server.encode import EncodeResult
+from server.events import EventLog
+from server.jobs.manager import JobManager
+from server.jobs.store import JobConflict, JobStore
+from src.tracking.tracker import PlateTrack
+
+
+class ManagedPipeline:
+    """A pipeline that consumes one script per reset, in order."""
+
+    def __init__(self, scripts):
+        self.config = {"detection": {"confidence_threshold": 0.25}}
+        self.scripts = list(scripts)
+        self.current = None
+        self.tracks = {}
+        self.frame_count = 0
+        self.order = []
+        self.on_frame = None
+
+    def reset(self):
+        self.current = self.scripts.pop(0)
+        self.tracks = {}
+        self.frame_count = 0
+
+    def process_frame(self, frame):
+        self.frame_count += 1
+        self.order.append((self.current["name"], self.frame_count))
+        if self.on_frame is not None:
+            self.on_frame(self.current["name"], self.frame_count)
+        if self.current.get("boom") or self.current.get("boom_at") == self.frame_count:
+            raise RuntimeError("detector exploded")
+        self.tracks = self.current["frames"][self.frame_count - 1]
+        return self.tracks
+
+
+class Host:
+    def __init__(self, pipeline):
+        self.pipeline = pipeline
+        self.base_config = copy.deepcopy(pipeline.config)
+        self.lock = threading.Lock()
+
+
+class FixedReader:
+    def __init__(self, frames):
+        self.fps = 10
+        self.total_frames = frames
+        self.width = 6
+        self.height = 4
+
+    def read_frames(self, sample_rate):
+        for index in range(self.total_frames):
+            yield index, np.zeros((4, 6, 3), dtype=np.uint8)
+
+    def release(self):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.release()
+
+
+class GateEncoder:
+    def __init__(self, gate=None):
+        self.gate = gate
+        self.frames = 0
+
+    def write(self, frame):
+        self.frames += 1
+
+    def finalize(self):
+        if self.gate is not None:
+            self.gate()
+        return EncodeResult(None, [])
+
+    def discard(self):
+        pass
+
+
+def _script(name, text="12ABC345", frames=2):
+    return {
+        "name": name,
+        "frames": [
+            {1: _track(1, text, 0.9)} for _ in range(frames)
+        ],
+    }
+
+
+def _track(track_id, text, confidence):
+    track = PlateTrack(track_id, (1, 1, 3, 3), 0.8)
+    track.update_text(text, confidence)
+    return track
+
+
+def _wait_until(predicate, timeout=5):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return
+        time.sleep(0.005)
+    raise AssertionError("condition not reached")
+
+
+def test_manager_fifo(tmp_path):
+    """Two jobs run one at a time in submission order and publish after their files exist."""
+    store = JobStore(tmp_path / "jobs")
+    pipeline = ManagedPipeline([_script("first"), _script("second", "99XYZ999")])
+    started = threading.Event()
+    permit = threading.Event()
+    finalizing = threading.Event()
+    finish = threading.Event()
+    encoder_calls = [0]
+
+    def on_frame(name, frame_index):
+        if name == "first" and frame_index == 1:
+            started.set()
+            assert permit.wait(timeout=5)
+
+    pipeline.on_frame = on_frame
+    manager = JobManager(
+        Host(pipeline),
+        store,
+        reader_factory=lambda path: FixedReader(2),
+        encoder_factory=_encoder_factory(encoder_calls, finalizing, finish),
+    )
+    manager.start()
+    try:
+        source = tmp_path / "clip.mp4"
+        source.write_bytes(b"clip")
+        first = manager.submit(source, {}, source_filename="a.mp4")
+        second = manager.submit(source, {}, source_filename="b.mp4")
+
+        assert started.wait(timeout=5)
+        assert manager.get(second.id).status == "queued"
+        assert pipeline.order == [("first", 1)]
+        permit.set()
+
+        _wait_until(lambda: finalizing.is_set())
+        running = manager.get(second.id)
+        assert (running.status, running.phase) == ("running", "finalizing")
+        assert manager.get(first.id).status == "done"
+        finish.set()
+
+        _wait_until(lambda: manager.get(second.id).status == "done")
+        assert pipeline.order == [
+            ("first", 1),
+            ("first", 2),
+            ("second", 1),
+            ("second", 2),
+        ]
+        first_done = manager.get(first.id)
+        first_dir = store.root / first.id
+        assert first_done.phase is None
+        assert first_done.summary == json.loads(
+            (first_dir / "summary.json").read_text(encoding="utf-8")
+        )
+        assert not (first_dir / "input.mp4").exists()
+        second_done = manager.get(second.id)
+        assert second_done.summary[0]["text"] == "99XYZ999"
+        assert json.loads(
+            (store.root / second.id / "summary.json").read_text(encoding="utf-8")
+        ) == second_done.summary
+    finally:
+        manager.close()
+
+
+def test_manager_failure(tmp_path):
+    """A failed job is reported, cleaned up, and the worker continues."""
+    store = JobStore(tmp_path / "jobs")
+    scripts = [
+        {**_script("boom"), "boom": True},
+        _script("encoder_boom"),
+        _script("ok", "77ABC777"),
+    ]
+    encoder_calls = [0]
+
+    def make_encoder(path, fps, width, height):
+        encoder_calls[0] += 1
+        if encoder_calls[0] == 2:
+            return BoomEncoder()
+        return GateEncoder()
+
+    manager = JobManager(
+        Host(ManagedPipeline(scripts)),
+        store,
+        reader_factory=lambda path: FixedReader(2),
+        encoder_factory=make_encoder,
+    )
+    manager.start()
+    try:
+        source = tmp_path / "clip.mp4"
+        source.write_bytes(b"clip")
+        boom = manager.submit(source, {})
+        encoder_boom = manager.submit(source, {})
+        ok = manager.submit(source, {})
+
+        _wait_until(lambda: manager.get(ok.id).status == "done")
+
+        for failed_id, message in (
+            (boom.id, "detector exploded"),
+            (encoder_boom.id, "encoder exploded"),
+        ):
+            failed = manager.get(failed_id)
+            failed_dir = store.root / failed_id
+            assert failed.status == "failed"
+            assert failed.phase is None
+            assert failed.error == message
+            assert not (failed_dir / "input.mp4").exists()
+            assert not (failed_dir / "summary.json").exists()
+            assert not (failed_dir / "plates.json").exists()
+            last = manager.events(failed_id).replay(0)[-1]
+            assert last["type"] == "error"
+            assert last["data"] == {"status": "failed", "message": message}
+        assert manager.get(ok.id).summary[0]["text"] == "77ABC777"
+    finally:
+        manager.close()
+
+
+class BoomEncoder:
+    def write(self, frame):
+        pass
+
+    def finalize(self):
+        raise RuntimeError("encoder exploded")
+
+    def discard(self):
+        pass
+
+
+def test_recovery_terminal(tmp_path):
+    """Recovery completes interrupted terminal commits exactly once."""
+    store = JobStore(tmp_path / "jobs")
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+    finished = store.create(source, {})
+    finished.status = "done"
+    store.save(finished)
+    finished_dir = store.root / finished.id
+    (finished_dir / "summary.json").write_text("[]\n", encoding="utf-8")
+    finished_log = EventLog(finished_dir)
+    finished_log.append("progress", {"frame": 1, "total": 1, "fps": 4, "phase": "finalizing"})
+
+    cancelled = store.create(source, {})
+    cancelled.status = "cancelled"
+    store.save(cancelled)
+    cancelled_dir = store.root / cancelled.id
+    cancelled_log = EventLog(cancelled_dir)
+    cancelled_log.append("progress", {"frame": 1, "total": 2, "fps": 3, "phase": "processing"})
+    cancelled_log.append(
+        "plate",
+        {
+            "track_id": 9,
+            "text": "11SECRET1",
+            "confidence": 0.7,
+            "first_frame": 0,
+            "best_frame": 0,
+        },
+    )
+    cancelled_log.append("log", {"message": "recognized 11SECRET1"})
+
+    for attempt in range(2):
+        manager = JobManager(
+            Host(ManagedPipeline([])),
+            store,
+            reader_factory=lambda path: FixedReader(1),
+            encoder_factory=lambda path, fps, width, height: GateEncoder(),
+        )
+        manager.start()
+        manager.close()
+        done_records = [
+            record for record in EventLog(finished_dir).replay(0) if record["type"] == "done"
+        ]
+        assert [record["data"] for record in done_records] == [{"status": "done"}]
+        cancelled_records = EventLog(cancelled_dir).replay(0)
+        assert [record["type"] for record in cancelled_records] == ["progress", "done"]
+        assert cancelled_records[-1]["data"] == {"status": "cancelled"}
+        raw = (cancelled_dir / "events.ndjson").read_text(encoding="utf-8")
+        assert "11SECRET1" not in raw
+
+    assert not (finished_dir / "input.mp4").exists()
+    assert not (cancelled_dir / "input.mp4").exists()
+    assert manager.get(finished.id).status == "done"
+
+
+def test_recovery_input(tmp_path):
+    """Missing, unopenable, or empty inputs fail that job without stalling the queue."""
+    store = JobStore(tmp_path / "jobs")
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+    missing = store.create(source, {})
+    unopenable = store.create(source, {})
+    empty = store.create(source, {})
+    good = store.create(source, {})
+    (store.root / missing.id / "input.mp4").unlink()
+    unopenable_input = str(store.root / unopenable.id / "input.mp4")
+    empty_input = str(store.root / empty.id / "input.mp4")
+
+    def make_reader(path):
+        path = str(path)
+        if path == unopenable_input:
+            raise ValueError("Failed to open video")
+        if path == empty_input:
+            return EmptyReader()
+        return FixedReader(2)
+
+    pipeline = ManagedPipeline(
+        [_script("unopenable"), _script("empty"), _script("good", "88ABC888")]
+    )
+    manager = JobManager(
+        Host(pipeline),
+        store,
+        reader_factory=make_reader,
+        encoder_factory=lambda path, fps, width, height: GateEncoder(),
+    )
+    manager.start()
+    try:
+        _wait_until(lambda: manager.get(good.id).status == "done")
+
+        assert manager.get(missing.id).status == "failed"
+        assert manager.get(missing.id).error == "Input file is missing."
+        assert manager.get(unopenable.id).status == "failed"
+        assert "Failed to open video" in manager.get(unopenable.id).error
+        assert manager.get(empty.id).status == "failed"
+        assert manager.get(empty.id).error == "Video contains no decodable frames."
+        assert manager.get(good.id).summary[0]["text"] == "88ABC888"
+    finally:
+        manager.close()
+
+
+class EmptyReader(FixedReader):
+    def __init__(self):
+        super().__init__(0)
+
+
+def test_recovery_order(tmp_path):
+    """Recovery fails interrupted runs and restores queued jobs by ordinal."""
+    store = JobStore(tmp_path / "jobs")
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+    interrupted = store.create(source, {})
+    interrupted.status = "running"
+    interrupted.phase = "finalizing"
+    interrupted.progress = {"frame": 1, "total": 2, "fps": 3, "phase": "finalizing"}
+    store.save(interrupted)
+    created_first = store.create(source, {})
+    created_second = store.create(source, {})
+    created_first.ordinal = 3
+    store.save(created_first)
+    created_second.ordinal = 2
+    store.save(created_second)
+
+    pipeline = ManagedPipeline([_script("ordinal_first"), _script("ordinal_second")])
+    manager = JobManager(
+        Host(pipeline),
+        store,
+        reader_factory=lambda path: FixedReader(2),
+        encoder_factory=lambda path, fps, width, height: GateEncoder(),
+    )
+    manager.start()
+    try:
+        _wait_until(lambda: manager.get(created_first.id).status == "done")
+
+        recovered = manager.get(interrupted.id)
+        interrupted_dir = store.root / interrupted.id
+        assert recovered.status == "failed"
+        assert recovered.phase is None
+        assert recovered.error == "Server restarted while this job was running."
+        assert recovered.progress["phase"] == "finalizing"
+        assert not (interrupted_dir / "input.mp4").exists()
+        last = manager.events(interrupted.id).replay(0)[-1]
+        assert last["type"] == "error"
+        assert last["data"]["message"] == "Server restarted while this job was running."
+
+        names = [name for name, _frame in pipeline.order]
+        assert names == ["ordinal_first", "ordinal_first", "ordinal_second", "ordinal_second"]
+        assert manager.get(created_second.id).status == "done"
+    finally:
+        manager.close()
+
+
+def test_manager_shutdown(tmp_path):
+    """Closing finishes the claimed job and leaves pending work queued."""
+    store = JobStore(tmp_path / "jobs")
+    pipeline = ManagedPipeline([_script("claimed"), _script("pending", "22ABC222")])
+    started = threading.Event()
+    permit = threading.Event()
+
+    def on_frame(name, frame_index):
+        if name == "claimed" and frame_index == 1:
+            started.set()
+            assert permit.wait(timeout=5)
+
+    pipeline.on_frame = on_frame
+    manager = JobManager(
+        Host(pipeline),
+        store,
+        reader_factory=lambda path: FixedReader(2),
+        encoder_factory=lambda path, fps, width, height: GateEncoder(),
+    )
+    manager.start()
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+    claimed = manager.submit(source, {})
+    pending = manager.submit(source, {})
+    assert started.wait(timeout=5)
+
+    closer = threading.Thread(target=manager.close)
+    closer.start()
+    permit.set()
+    closer.join(timeout=5)
+
+    assert not closer.is_alive()
+    assert manager.get(claimed.id).status == "done"
+    assert manager.get(pending.id).status == "queued"
+    assert (store.root / pending.id / "input.mp4").exists()
+    assert pipeline.order == [("claimed", 1), ("claimed", 2)]
+
+
+def test_cancel_cutoff(tmp_path):
+    """A cancel accepted on the last frame wins, while finalizing rejects cancels."""
+    store = JobStore(tmp_path / "jobs")
+    pipeline = ManagedPipeline([_script("last", "44ABC444"), _script("final", "33ABC333")])
+    last_frame = threading.Event()
+    permit = threading.Event()
+
+    def on_frame(name, frame_index):
+        if name == "last" and frame_index == 2:
+            last_frame.set()
+            assert permit.wait(timeout=5)
+
+    pipeline.on_frame = on_frame
+    finalizing_seen = threading.Event()
+    release_final = threading.Event()
+    encoder_calls = [0]
+
+    def make_encoder(path, fps, width, height):
+        encoder_calls[0] += 1
+        if encoder_calls[0] == 2:
+            def gate():
+                finalizing_seen.set()
+                assert release_final.wait(timeout=5)
+
+            return GateEncoder(gate)
+        return GateEncoder()
+
+    manager = JobManager(
+        Host(pipeline),
+        store,
+        reader_factory=lambda path: FixedReader(2),
+        encoder_factory=make_encoder,
+    )
+    manager.start()
+    try:
+        source = tmp_path / "clip.mp4"
+        source.write_bytes(b"clip")
+        last = manager.submit(source, {})
+        final = manager.submit(source, {})
+        assert last_frame.wait(timeout=5)
+
+        manager.cancel(last.id)
+        permit.set()
+        _wait_until(lambda: manager.get(last.id).status == "cancelled")
+        assert pipeline.order == [("last", 1), ("last", 2)]
+        records = manager.events(last.id).replay(0)
+        assert [record["type"] for record in records] == ["progress", "progress", "done"]
+        assert records[-1]["data"] == {"status": "cancelled"}
+
+        assert finalizing_seen.wait(timeout=5)
+        assert manager.get(final.id).phase == "finalizing"
+        with pytest.raises(JobConflict):
+            manager.cancel(final.id)
+        release_final.set()
+        _wait_until(lambda: manager.get(final.id).status == "done")
+
+        with pytest.raises(JobConflict):
+            manager.cancel(last.id)
+    finally:
+        permit.set()
+        release_final.set()
+        manager.close()
+
+
+def test_cancel_wins_over_error(tmp_path):
+    """An accepted cancellation is not converted into a pipeline failure."""
+    store = JobStore(tmp_path / "jobs")
+    doomed = {**_script("doomed", "00ABC000"), "boom_at": 1}
+    pipeline = ManagedPipeline([doomed])
+    started = threading.Event()
+    permit = threading.Event()
+
+    def on_frame(name, frame_index):
+        if frame_index == 1:
+            started.set()
+            assert permit.wait(timeout=5)
+
+    pipeline.on_frame = on_frame
+    manager = JobManager(
+        Host(pipeline),
+        store,
+        reader_factory=lambda path: FixedReader(2),
+        encoder_factory=lambda path, fps, width, height: GateEncoder(),
+    )
+    manager.start()
+    try:
+        source = tmp_path / "clip.mp4"
+        source.write_bytes(b"clip")
+        job = manager.submit(source, {})
+        assert started.wait(timeout=5)
+
+        manager.cancel(job.id)
+        permit.set()
+        _wait_until(lambda: manager.get(job.id).status == "cancelled")
+        _wait_until(
+            lambda: manager.events(job.id).replay(0)[-1]["type"] == "done"
+        )
+
+        cancelled = manager.get(job.id)
+        assert cancelled.error is None
+        assert manager.events(job.id).replay(0)[-1]["data"] == {"status": "cancelled"}
+    finally:
+        permit.set()
+        manager.close()
+
+
+def test_cancel_running(tmp_path):
+    """A running cancel stops at the next frame boundary and discards results."""
+    store = JobStore(tmp_path / "jobs")
+    pipeline = ManagedPipeline([_script("slow", "55ABC555"), _script("after", "66ABC666")])
+    started = threading.Event()
+    permit = threading.Event()
+
+    def on_frame(name, frame_index):
+        if name == "slow" and frame_index == 1:
+            started.set()
+            assert permit.wait(timeout=5)
+
+    pipeline.on_frame = on_frame
+    manager = JobManager(
+        Host(pipeline),
+        store,
+        reader_factory=lambda path: FixedReader(2),
+        encoder_factory=lambda path, fps, width, height: GateEncoder(),
+    )
+    manager.start()
+    try:
+        source = tmp_path / "clip.mp4"
+        source.write_bytes(b"clip")
+        slow = manager.submit(source, {})
+        assert started.wait(timeout=5)
+
+        manager.cancel(slow.id)
+        permit.set()
+        _wait_until(lambda: manager.get(slow.id).status == "cancelled")
+
+        cancelled = manager.get(slow.id)
+        slow_dir = store.root / slow.id
+        assert cancelled.phase is None
+        assert cancelled.progress["frame"] == 1
+        assert pipeline.order == [("slow", 1)]
+        assert not (slow_dir / "input.mp4").exists()
+        for name in ("summary.json", "summary.csv", "plates.json", "plates.csv"):
+            assert not (slow_dir / name).exists()
+        records = manager.events(slow.id).replay(0)
+        assert [record["type"] for record in records] == ["progress", "done"]
+        assert records[-1]["data"] == {"status": "cancelled"}
+        assert "55ABC555" not in (slow_dir / "events.ndjson").read_text(encoding="utf-8")
+
+        after = manager.submit(source, {})
+        _wait_until(lambda: manager.get(after.id).status == "done")
+        assert manager.get(after.id).summary[0]["text"] == "66ABC666"
+    finally:
+        permit.set()
+        manager.close()
+
+
+def test_cancel_queued(tmp_path):
+    """Cancelling a waiting job drops it from the queue without inference."""
+    store = JobStore(tmp_path / "jobs")
+    pipeline = ManagedPipeline([_script("running"), _script("never")])
+    started = threading.Event()
+    permit = threading.Event()
+
+    def on_frame(name, frame_index):
+        if name == "running" and frame_index == 1:
+            started.set()
+            assert permit.wait(timeout=5)
+
+    pipeline.on_frame = on_frame
+    manager = JobManager(
+        Host(pipeline),
+        store,
+        reader_factory=lambda path: FixedReader(2),
+        encoder_factory=lambda path, fps, width, height: GateEncoder(),
+    )
+    manager.start()
+    try:
+        source = tmp_path / "clip.mp4"
+        source.write_bytes(b"clip")
+        running = manager.submit(source, {})
+        waiting = manager.submit(source, {})
+        assert started.wait(timeout=5)
+
+        manager.cancel(waiting.id)
+
+        cancelled = manager.get(waiting.id)
+        waiting_dir = store.root / waiting.id
+        assert cancelled.status == "cancelled"
+        assert cancelled.phase is None
+        assert not (waiting_dir / "input.mp4").exists()
+        assert not (waiting_dir / "summary.json").exists()
+        assert manager.events(waiting.id).replay(0) == [
+            {"id": 1, "type": "done", "data": {"status": "cancelled"}}
+        ]
+        with pytest.raises(JobConflict):
+            manager.cancel(waiting.id)
+
+        permit.set()
+        _wait_until(lambda: manager.get(running.id).status == "done")
+        assert pipeline.order == [("running", 1), ("running", 2)]
+        assert len(pipeline.scripts) == 1
+    finally:
+        permit.set()
+        manager.close()
+
+
+def _encoder_factory(encoder_calls, finalizing, finish):
+    def make(path, fps, width, height):
+        encoder_calls[0] += 1
+        if encoder_calls[0] == 2:
+            def gate():
+                finalizing.set()
+                assert finish.wait(timeout=5)
+            return GateEncoder(gate)
+        return GateEncoder()
+
+    return make

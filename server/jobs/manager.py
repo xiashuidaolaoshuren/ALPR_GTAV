@@ -1,0 +1,331 @@
+"""FIFO single-worker job manager."""
+
+import json
+import threading
+from collections import deque
+
+from server.events import EventLog
+from server.jobs.runner import JobCancelled, run_job
+from server.jobs.store import Job, JobConflict, JobStore
+from server.settings_schema import apply_settings
+
+RESTART_MESSAGE = "Server restarted while this job was running."
+MISSING_INPUT_MESSAGE = "Input file is missing."
+
+PARTIAL_ARTIFACTS = (
+    "summary.json",
+    "summary.csv",
+    "plates.json",
+    "plates.csv",
+    "annotated.mp4",
+    "annotated.avi",
+)
+
+
+def _default_reader(path):
+    """Open a real video reader for a server-owned input."""
+    from src.utils.video_io import VideoReader
+
+    return VideoReader(path)
+
+
+def _default_encoder(path, fps, width, height):
+    """Open a real annotated-video encoder."""
+    from server.encode import VideoEncoder
+
+    return VideoEncoder(path, fps, width, height)
+
+
+def _remove_input(job: Job, job_dir) -> None:
+    """Delete the server-owned input copy once a job ends."""
+    (job_dir / f"input{job.input_suffix}").unlink(missing_ok=True)
+
+
+class JobManager:
+    """Runs submitted jobs one at a time in submission order."""
+
+    def __init__(self, host, store: JobStore, *, reader_factory=None, encoder_factory=None):
+        """Create a manager around shared models and persistent job folders.
+
+        Args:
+            host: Shared model host providing the pipeline and inference lock.
+            store: Persistent job store.
+            reader_factory: Builds a video reader for an owned input.
+            encoder_factory: Builds an annotated-video encoder.
+        """
+        self.host = host
+        self.store = store
+        self._reader_factory = reader_factory or _default_reader
+        self._encoder_factory = encoder_factory or _default_encoder
+        self._condition = threading.Condition()
+        self._queue = deque()
+        self._logs = {}
+        self._current = None
+        self._cancel_requested = set()
+        self._closing = False
+        self._worker = None
+
+    def start(self) -> None:
+        """Reconcile persisted jobs and start the worker thread once."""
+        with self._condition:
+            if self._worker is not None:
+                return
+            self._recover_locked()
+            self._worker = threading.Thread(
+                target=self._work, name="alpr-job-worker", daemon=True
+            )
+            self._worker.start()
+
+    def _recover_locked(self) -> None:
+        """Fail interrupted jobs and restore queued jobs in submission order."""
+        for job in sorted(self.store.list(), key=lambda item: item.ordinal):
+            job_dir = self.store.root / job.id
+            if job.status == "running":
+                job.status = "failed"
+                job.phase = None
+                job.error = RESTART_MESSAGE
+                self.store.save(job)
+                _remove_input(job, job_dir)
+                for name in PARTIAL_ARTIFACTS:
+                    (job_dir / name).unlink(missing_ok=True)
+                EventLog(job_dir).append(
+                    "error", {"status": "failed", "message": RESTART_MESSAGE}
+                )
+            elif job.status == "queued":
+                if not (job_dir / f"input{job.input_suffix}").is_file():
+                    job.status = "failed"
+                    job.phase = None
+                    job.error = MISSING_INPUT_MESSAGE
+                    self.store.save(job)
+                    EventLog(job_dir).append(
+                        "error", {"status": "failed", "message": MISSING_INPUT_MESSAGE}
+                    )
+                else:
+                    self._queue.append(job.id)
+            elif job.status in {"done", "failed", "cancelled"}:
+                _remove_input(job, job_dir)
+                events = EventLog(job_dir)
+                if not any(
+                    record["type"] in {"done", "error"} for record in events.replay(0)
+                ):
+                    if job.status == "done":
+                        events.append("done", {"status": "done"})
+                    elif job.status == "cancelled":
+                        events.append("done", {"status": "cancelled"})
+                    else:
+                        events.append(
+                            "error",
+                            {"status": "failed", "message": job.error or "Job failed."},
+                        )
+
+    def close(self) -> None:
+        """Stop claiming jobs and join the worker outside all locks."""
+        with self._condition:
+            if self._worker is None:
+                return
+            self._closing = True
+            self._condition.notify_all()
+            worker = self._worker
+        worker.join()
+
+    def submit(self, file, settings=None, *, source_filename=None) -> Job:
+        """Validate settings, copy the input, and queue the job.
+
+        Args:
+            file: Local video to copy into the job folder.
+            settings: Flat setting overrides applied to the pipeline per job.
+            source_filename: Display name, never used as a path.
+
+        Returns:
+            The queued job.
+        """
+        apply_settings(self.host.base_config, settings or {})
+        job = self.store.stage(file, settings, source_filename=source_filename)
+        with self._condition:
+            if self._closing:
+                raise RuntimeError("Job manager is closed")
+            job.ordinal = self.store.next_ordinal()
+            self.store.save(job)
+            self._queue.append(job.id)
+            self._condition.notify()
+        return job
+
+    def get(self, job_id: str) -> Job:
+        """Return the current snapshot of one job.
+
+        Args:
+            job_id: Canonical job UUID.
+
+        Returns:
+            A detached job; finished jobs include their persisted summary.
+        """
+        with self._condition:
+            if self._current is not None and self._current.id == job_id:
+                job = Job.from_dict(self._current.to_dict())
+            else:
+                job = self.store.load(job_id)
+        if job.status == "done":
+            summary_path = self.store.root / job_id / "summary.json"
+            if summary_path.is_file():
+                job.summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        return job
+
+    def list(self) -> list[Job]:
+        """Return job history newest submission first."""
+        return self.store.list()
+
+    def cancel(self, job_id: str) -> Job:
+        """Cancel a queued job before it starts.
+
+        Args:
+            job_id: Canonical job UUID.
+
+        Returns:
+            The cancelled job snapshot.
+
+        Raises:
+            JobConflict: The job is already running or finished.
+            KeyError: The job does not exist.
+        """
+        with self._condition:
+            if self._current is not None and self._current.id == job_id:
+                if self._current.phase == "finalizing":
+                    raise JobConflict("Cannot cancel a finalizing job")
+                self._cancel_requested.add(job_id)
+                return Job.from_dict(self._current.to_dict())
+            job = self.store.load(job_id)
+            if job.status != "queued":
+                raise JobConflict(f"Cannot cancel a {job.status} job")
+            try:
+                self._queue.remove(job_id)
+            except ValueError:
+                pass
+            job.status = "cancelled"
+            job.phase = None
+            self.store.save(job)
+            job_dir = self.store.root / job_id
+            _remove_input(job, job_dir)
+            events = self._logs.pop(job_id, None) or EventLog(job_dir)
+            events.append("done", {"status": "cancelled"})
+        return job
+
+    def delete(self, job_id: str) -> None:
+        """Delete a finished job folder.
+
+        Raises:
+            JobConflict: The job is queued, running, or finishing.
+            KeyError: The job does not exist.
+        """
+        with self._condition:
+            if self._current is not None and self._current.id == job_id:
+                raise JobConflict(f"Cannot delete a {self._current.status} job")
+        self.store.delete(job_id)
+
+    def events(self, job_id: str) -> EventLog:
+        """Return the shared event log for an active job or its persisted log."""
+        with self._condition:
+            log = self._logs.get(job_id)
+        if log is not None:
+            return log
+        self.store.load(job_id)
+        return EventLog(self.store.root / job_id)
+
+    def _work(self) -> None:
+        """Claim queued jobs in order and run them one at a time."""
+        while True:
+            with self._condition:
+                while not self._queue and not self._closing:
+                    self._condition.wait()
+                if self._closing or not self._queue:
+                    return
+                job_id = self._queue.popleft()
+                job = self.store.load(job_id)
+                job.status = "running"
+                job.phase = "processing"
+                self.store.save(job)
+                self._current = job
+                events = self._logs.setdefault(job_id, EventLog(self.store.root / job_id))
+            job_dir = self.store.root / job_id
+            try:
+                run_job(
+                    job,
+                    job_dir,
+                    self.host,
+                    events,
+                    reader_factory=self._reader_factory,
+                    encoder_factory=self._encoder_factory,
+                    should_cancel=lambda: self._should_cancel(job.id),
+                    begin_finalizing=lambda: self._begin_finalizing(job),
+                )
+            except JobCancelled:
+                self._finish_cancelled(job, events)
+            except Exception as exc:
+                if self._should_cancel(job.id):
+                    self._finish_cancelled(job, events)
+                else:
+                    self._finish_failed(job, events, str(exc))
+            else:
+                self._finish_done(job, events)
+
+    def _should_cancel(self, job_id: str) -> bool:
+        """Return whether cancellation was accepted for a running job."""
+        with self._condition:
+            return job_id in self._cancel_requested
+
+    def _begin_finalizing(self, job: Job) -> bool:
+        """Atomically accept cancellation or persist the finalizing phase."""
+        with self._condition:
+            if job.id in self._cancel_requested:
+                return False
+            job.phase = "finalizing"
+            self.store.save(job)
+            events = self._logs.get(job.id)
+            if events is not None and job.progress is not None:
+                events.append("progress", {**job.progress, "phase": "finalizing"})
+            return True
+
+    def _finish_cancelled(self, job: Job, events: EventLog) -> None:
+        """Commit a cancelled job, keeping status and progress only."""
+        job_dir = self.store.root / job.id
+        job.status = "cancelled"
+        job.phase = None
+        job.error = None
+        self.store.save(job)
+        _remove_input(job, job_dir)
+        for name in PARTIAL_ARTIFACTS:
+            (job_dir / name).unlink(missing_ok=True)
+        events.append("done", {"status": "cancelled"})
+        with self._condition:
+            self._cancel_requested.discard(job.id)
+            if self._current is not None and self._current.id == job.id:
+                self._current = None
+            self._logs.pop(job.id, None)
+
+    def _finish_done(self, job: Job, events: EventLog) -> None:
+        """Commit a successful job after its artifacts are complete."""
+        job_dir = self.store.root / job.id
+        job.status = "done"
+        job.phase = None
+        self.store.save(job)
+        _remove_input(job, job_dir)
+        events.append("done", {"status": "done"})
+        with self._condition:
+            if self._current is not None and self._current.id == job.id:
+                self._current = None
+            self._logs.pop(job.id, None)
+
+    def _finish_failed(self, job: Job, events: EventLog, message: str) -> None:
+        """Commit a failed job with its message and remove partial artifacts."""
+        job_dir = self.store.root / job.id
+        job.status = "failed"
+        job.phase = None
+        job.error = message
+        self.store.save(job)
+        _remove_input(job, job_dir)
+        for name in PARTIAL_ARTIFACTS:
+            (job_dir / name).unlink(missing_ok=True)
+        events.append("error", {"status": "failed", "message": message})
+        with self._condition:
+            if self._current is not None and self._current.id == job.id:
+                self._current = None
+            self._logs.pop(job.id, None)

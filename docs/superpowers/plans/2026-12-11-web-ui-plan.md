@@ -187,7 +187,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### T6 — Job store, runner and manager
 
-- [ ] **Do:** Implement the job folder layout (§5.4), the FIFO single worker, the per-job runner, cancellation, the finalizing phase, input cleanup and restart recovery.
+- [x] **Do:** Implement the job folder layout (§5.4), the FIFO single worker, the per-job runner, cancellation, the finalizing phase, input cleanup and restart recovery.
 - **Consumes:** `ModelHost` (T4), `BestReadings` (T2), the shared exports (T3), `VideoEncoder` and its `discard()` cleanup (T5), `ALPRPipeline.reset()` (T1), `draw_tracks_on_frame`, `VideoReader`.
 - **Produces:**
   - `JobStore` (create, load, list, delete, recover).
@@ -433,3 +433,4 @@ Per subtask, obey **`TDD suitable`**: `yes` is strict test-driven-development; `
 | 2026-12-12 | T3 verification names `tests/unit/test_exports.py`; rounding happens when frame results are built, not in the exports | equivalent |
 | 2026-12-13 | T4 adds opt-in pipeline device override and OCR device result; T4 supplies the FFmpeg probe reused by T5 | material (agreed) |
 | 2026-12-13 | T5 adds VideoEncoder.discard() for cancellation; T5 probes codecs at construction and adjusts FFmpeg flags (4:2:0, even size, faststart, no audio) | material (agreed) |
+| 2026-12-13 | T6 includes the agreed caught-up T7 cancellation cursor fix; no API or dependency change | equivalent (agreed) |

@@ -115,12 +115,19 @@ class EventLog:
                     records.append(record)
             return records
 
-    def _read_after(self, offset: int, after_id: int) -> tuple[list[dict], int, bool, int]:
-        """Return records, next offset, terminal state, and rewrite generation."""
+    def _read_after(
+        self, offset: int, after_id: int, generation: int
+    ) -> tuple[list[dict], int, bool, int]:
+        """Return records, next offset, terminal state, and rewrite generation.
+
+        ``offset`` belongs to ``generation``. A newer rewrite is read from the start.
+        """
         with self._lock:
-            generation = self._generation
+            current = self._generation
+            if current != generation:
+                offset = 0
             if not self.path.is_file():
-                return [], 0, self._sealed, generation
+                return [], 0, self._sealed, current
             records = []
             with self.path.open("rb") as handle:
                 handle.seek(offset)
@@ -137,7 +144,7 @@ class EventLog:
                     if record["id"] > after_id:
                         records.append(record)
                     offset = handle.tell()
-            return records, offset, self._sealed, generation
+            return records, offset, self._sealed, current
 
     async def _still_current(self, generation: int) -> bool:
         """Return whether ``generation`` is current without blocking the event loop."""
@@ -159,8 +166,11 @@ class EventLog:
         """
         cursor = after_id
         offset = 0
+        generation = 0
         while True:
-            read = await run_in_threadpool(self._read_after, offset, cursor)
+            read = await run_in_threadpool(
+                self._read_after, offset, cursor, generation
+            )
             records, offset, sealed, generation = read
             stale = False
             for record in records:
