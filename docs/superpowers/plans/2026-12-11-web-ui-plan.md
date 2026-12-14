@@ -213,7 +213,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### T7 — Event log and SSE with replay
 
-- [ ] **Do:** Append-only `events.ndjson` with incrementing ids and an SSE generator (via `sse-starlette`) that replays from `Last-Event-ID` and then follows live events.
+- [x] **Do:** Append-only `events.ndjson` with incrementing ids and an SSE generator (via `sse-starlette`) that replays from `Last-Event-ID` and then follows live events.
 - **Consumes:** job folder path (T6 layout).
 - **Produces:** `EventLog.append(type, data) -> id`, `.replay(after_id)`, `.stream(after_id)`; event types `progress|plate|log|done|error`.
 - **Acceptance:**
