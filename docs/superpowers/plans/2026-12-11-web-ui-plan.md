@@ -228,7 +228,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### T8 — Job REST endpoints and downloads
 
-- [ ] **Do:** Add routes `POST/GET /api/jobs`, `GET/DELETE /api/jobs/{id}`, `POST .../cancel`, `.../events`, `.../video` (range), `summary.csv`, `plates.json`, `plates.csv`, with upload validation.
+- [x] **Do:** Add routes `POST/GET /api/jobs`, `GET/DELETE /api/jobs/{id}`, `POST .../cancel`, `.../events`, `.../video` (range), `summary.csv`, `plates.json`, `plates.csv`, with upload validation.
 - **Consumes:** `JobManager`, `EventLog`, `JobStore`.
 - **Produces:** the §5.5 HTTP contract and the JSON shapes consumed by the frontend and the static demo: `Job` (`id, status, phase, progress, settings, source_filename, video_info, warnings, error, summary`) and `TrackSummary`.
 - **Acceptance:**
@@ -434,3 +434,4 @@ Per subtask, obey **`TDD suitable`**: `yes` is strict test-driven-development; `
 | 2026-12-13 | T4 adds opt-in pipeline device override and OCR device result; T4 supplies the FFmpeg probe reused by T5 | material (agreed) |
 | 2026-12-13 | T5 adds VideoEncoder.discard() for cancellation; T5 probes codecs at construction and adjusts FFmpeg flags (4:2:0, even size, faststart, no audio) | material (agreed) |
 | 2026-12-13 | T6 includes the agreed caught-up T7 cancellation cursor fix; no API or dependency change | equivalent (agreed) |
+| 2026-12-14 | T8 shares the queued job event log through worker claim so cancellation is observed; no API, wire format or dependency change | equivalent (agreed) |

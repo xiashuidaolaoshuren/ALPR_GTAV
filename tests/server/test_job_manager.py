@@ -1,5 +1,6 @@
 """Tests for the single-worker job manager."""
 
+import asyncio
 import copy
 import json
 import threading
@@ -631,6 +632,76 @@ def test_cancel_queued(tmp_path):
         assert len(pipeline.scripts) == 1
     finally:
         permit.set()
+        manager.close()
+
+
+def test_queued_subscription(tmp_path):
+    """A stream acquired while queued follows the worker and receives cancellation."""
+    store = JobStore(tmp_path / "jobs")
+    pipeline = ManagedPipeline([_script("first"), _script("second", "98ABC765")])
+    first_started = threading.Event()
+    first_permit = threading.Event()
+    second_gate = threading.Event()
+    second_permit = threading.Event()
+
+    def on_frame(name, frame_index):
+        if name == "first" and frame_index == 1:
+            first_started.set()
+            assert first_permit.wait(timeout=5)
+        if name == "second" and frame_index == 2:
+            second_gate.set()
+            assert second_permit.wait(timeout=5)
+
+    pipeline.on_frame = on_frame
+    manager = JobManager(
+        Host(pipeline),
+        store,
+        reader_factory=lambda path: FixedReader(2),
+        encoder_factory=lambda path, fps, width, height: GateEncoder(),
+    )
+    manager.start()
+    try:
+        source = tmp_path / "clip.mp4"
+        source.write_bytes(b"clip")
+        manager.submit(source, {})
+        second = manager.submit(source, {})
+        assert first_started.wait(timeout=5)
+        queued_log = manager.events(second.id)
+        first_permit.set()
+        assert second_gate.wait(timeout=5)
+
+        async def follow():
+            stream = queued_log.stream(0)
+            first = await anext(stream)
+            second_event = await anext(stream)
+            await asyncio.to_thread(manager.cancel, second.id)
+            second_permit.set()
+            rest = [event async for event in stream]
+            return first, second_event, rest
+
+        first_event, plate_event, rest = asyncio.run(asyncio.wait_for(follow(), timeout=3))
+        delivered = [
+            (event.event, json.loads(event.data)) for event in [first_event, plate_event, *rest]
+        ]
+        assert {event.event for event in [first_event, plate_event]} == {"progress", "plate"}
+        plate = next(
+            json.loads(event.data)
+            for event in [first_event, plate_event]
+            if event.event == "plate"
+        )
+        assert plate == {
+            "track_id": 1,
+            "text": "98ABC765",
+            "confidence": 0.9,
+            "first_frame": 0,
+            "best_frame": 0,
+        }
+        assert delivered[-1] == ("done", {"status": "cancelled"})
+        assert all(event.event not in {"plate", "log"} for event in rest)
+        assert manager.get(second.id).status == "cancelled"
+    finally:
+        first_permit.set()
+        second_permit.set()
         manager.close()
 
 

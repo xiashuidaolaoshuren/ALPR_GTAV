@@ -285,14 +285,14 @@ def make_host(
     )
 
 
-def test_health_response_reports_injected_host_state():
+def test_health_response_reports_injected_host_state(tmp_path):
     from fastapi.testclient import TestClient
 
     from server.app import create_app
 
     host = make_host(requested_device="cpu", ocr_device="cpu", ffmpeg_available=True)
 
-    with TestClient(create_app(host)) as client:
+    with TestClient(create_app(host, jobs_root=tmp_path / "jobs")) as client:
         response = client.get("/api/health")
 
         assert response.status_code == 200
@@ -315,7 +315,7 @@ def test_health_response_reports_injected_host_state():
         assert client.get("/api/health").json()["busy"] is False
 
 
-def test_health_startup_loads_uninjected_host_once(monkeypatch):
+def test_health_startup_loads_uninjected_host_once(monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
 
     from server import models as server_models
@@ -330,14 +330,14 @@ def test_health_startup_loads_uninjected_host_once(monkeypatch):
 
     monkeypatch.setattr(server_models.ModelHost, "load", classmethod(fake_load))
 
-    with TestClient(create_app(device="cpu")) as client:
+    with TestClient(create_app(device="cpu", jobs_root=tmp_path / "jobs")) as client:
         assert client.get("/api/health").status_code == 200
         assert client.get("/api/health").status_code == 200
 
     assert calls == ["cpu"]
 
 
-def test_health_startup_propagates_model_load_failure(monkeypatch):
+def test_health_startup_propagates_model_load_failure(monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
 
     from server import models as server_models
@@ -349,7 +349,7 @@ def test_health_startup_propagates_model_load_failure(monkeypatch):
     monkeypatch.setattr(server_models.ModelHost, "load", classmethod(fake_load))
 
     with pytest.raises(RuntimeError, match="missing weights"):
-        with TestClient(create_app(device="cpu")):
+        with TestClient(create_app(device="cpu", jobs_root=tmp_path / "jobs")):
             pass
 
 
@@ -451,7 +451,7 @@ def test_health_static_serves_build_without_shadowing_api(monkeypatch, tmp_path)
     (dist / "api" / "health").write_text("shadow", encoding="utf-8")
     monkeypatch.setattr(server_app, "WEB_DIST_DIR", dist)
 
-    with TestClient(server_app.create_app(make_host())) as client:
+    with TestClient(server_app.create_app(make_host(), jobs_root=tmp_path / "jobs")) as client:
         assert client.get("/").text == "<html>ALPR</html>"
         assert client.get("/assets/app.js").text == "console.log('alpr')"
         assert client.get("/api/health").status_code == 200
@@ -464,12 +464,12 @@ def test_health_static_absent_build_still_serves_api(monkeypatch, tmp_path):
 
     monkeypatch.setattr(server_app, "WEB_DIST_DIR", tmp_path / "missing")
 
-    with TestClient(server_app.create_app(make_host())) as client:
+    with TestClient(server_app.create_app(make_host(), jobs_root=tmp_path / "jobs")) as client:
         assert client.get("/api/health").status_code == 200
         assert client.get("/").status_code == 404
 
 
-def test_settings_endpoint_returns_startup_snapshot():
+def test_settings_endpoint_returns_startup_snapshot(tmp_path):
     from fastapi.testclient import TestClient
 
     from server.app import create_app
@@ -480,7 +480,7 @@ def test_settings_endpoint_returns_startup_snapshot():
     host = make_host()
     host.base_config = config
 
-    with TestClient(create_app(host)) as client:
+    with TestClient(create_app(host, jobs_root=tmp_path / "jobs")) as client:
         first = client.get("/api/settings")
         assert first.status_code == 200
         assert first.json() == describe_settings(config)

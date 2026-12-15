@@ -6,7 +6,7 @@ from collections import deque
 
 from server.events import EventLog
 from server.jobs.runner import JobCancelled, run_job
-from server.jobs.store import Job, JobConflict, JobStore
+from server.jobs.store import ACTIVE_STATUSES, Job, JobConflict, JobStore
 from server.settings_schema import apply_settings
 
 RESTART_MESSAGE = "Server restarted while this job was running."
@@ -225,9 +225,13 @@ class JobManager:
         """Return the shared event log for an active job or its persisted log."""
         with self._condition:
             log = self._logs.get(job_id)
-        if log is not None:
-            return log
-        self.store.load(job_id)
+            if log is not None:
+                return log
+            job = self.store.load(job_id)
+            if job.status in ACTIVE_STATUSES:
+                log = EventLog(self.store.root / job_id)
+                self._logs[job_id] = log
+                return log
         return EventLog(self.store.root / job_id)
 
     def _work(self) -> None:
