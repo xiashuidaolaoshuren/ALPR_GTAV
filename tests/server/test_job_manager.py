@@ -5,6 +5,7 @@ import copy
 import json
 import threading
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -239,6 +240,63 @@ class BoomEncoder:
         pass
 
 
+def test_recovery_after_interrupted_cancellation_commit(tmp_path):
+    """Restarting between log rewrite and metadata commit fails without crashing."""
+    from server.jobs.manager import RESTART_MESSAGE
+
+    store = JobStore(tmp_path / "jobs")
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+    job = store.create(source, {})
+    job.status = "running"
+    job.phase = "processing"
+    job.progress = {"frame": 1, "total": 2, "fps": 3.0, "phase": "processing"}
+    store.save(job)
+    job_dir = store.root / job.id
+    log = EventLog(job_dir)
+    log.append("progress", {"frame": 1, "total": 2, "fps": 3.0, "phase": "processing"})
+    log.append(
+        "plate",
+        {
+            "track_id": 1,
+            "text": "55ABC555",
+            "confidence": 0.9,
+            "first_frame": 1,
+            "best_frame": 1,
+        },
+    )
+    cancelled_id = log.append("done", {"status": "cancelled"})
+    assert cancelled_id > 2
+
+    for _ in range(2):
+        manager = JobManager(
+            Host(ManagedPipeline([])),
+            store,
+            reader_factory=lambda path: FixedReader(1),
+            encoder_factory=lambda path, fps, width, height: GateEncoder(),
+        )
+        manager.start()
+        manager.close()
+
+        failed = store.load(job.id)
+        assert failed.status == "failed"
+        assert failed.phase is None
+        assert failed.error == RESTART_MESSAGE
+        assert failed.progress == {
+            "frame": 1,
+            "total": 2,
+            "fps": 3.0,
+            "phase": "processing",
+        }
+        records = EventLog(job_dir).replay(0)
+        assert [record["type"] for record in records] == ["progress", "error"]
+        terminal = records[-1]
+        assert terminal["id"] > cancelled_id
+        assert terminal["data"] == {"status": "failed", "message": RESTART_MESSAGE}
+        assert "55ABC555" not in (job_dir / "events.ndjson").read_text(encoding="utf-8")
+        assert not (job_dir / "input.mp4").exists()
+
+
 def test_recovery_terminal(tmp_path):
     """Recovery completes interrupted terminal commits exactly once."""
     store = JobStore(tmp_path / "jobs")
@@ -428,6 +486,146 @@ def test_manager_shutdown(tmp_path):
     assert pipeline.order == [("claimed", 1), ("claimed", 2)]
 
 
+def test_worker_survives_locked_artifact(tmp_path):
+    """A file that cannot be removed does not stop cleanup, events, or the queue."""
+    store = JobStore(tmp_path / "jobs")
+    scripts = [{**_script("locked"), "boom": True}, _script("next", "77ABC777")]
+    pipeline = ManagedPipeline(scripts)
+
+    def on_frame(name, frame_index):
+        if name == "locked":
+            running = [job for job in store.list() if job.status == "running"]
+            job_dir = store.root / running[0].id
+            (job_dir / "plates.json").mkdir()
+            (job_dir / "plates.json" / "held-open").write_bytes(b"x")
+
+    pipeline.on_frame = on_frame
+    manager = JobManager(
+        Host(pipeline),
+        store,
+        reader_factory=lambda path: FixedReader(2),
+        encoder_factory=lambda path, fps, width, height: GateEncoder(),
+    )
+    manager.start()
+    try:
+        source = tmp_path / "clip.mp4"
+        source.write_bytes(b"clip")
+        locked = manager.submit(source, {})
+        following = manager.submit(source, {})
+
+        _wait_until(lambda: manager.get(following.id).status == "done")
+
+        failed = manager.get(locked.id)
+        assert failed.status == "failed"
+        assert failed.error == "detector exploded"
+        assert not (store.root / locked.id / "input.mp4").exists()
+        records = manager.events(locked.id).replay(0)
+        assert records[-1]["type"] == "error"
+        assert records[-1]["data"] == {"status": "failed", "message": "detector exploded"}
+    finally:
+        manager.close()
+
+
+def test_recovery_removes_staged_videos(tmp_path):
+    """Recovery deletes staged video leftovers while keeping completed downloads."""
+    store = JobStore(tmp_path / "jobs")
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+
+    finished = store.create(source, {})
+    finished.status = "done"
+    store.save(finished)
+    finished_dir = store.root / finished.id
+    (finished_dir / "summary.json").write_text("[]\n", encoding="utf-8")
+    (finished_dir / "annotated.mp4").write_bytes(b"video")
+
+    running = store.create(source, {})
+    running.status = "running"
+    running.phase = "processing"
+    store.save(running)
+    running_dir = store.root / running.id
+    (running_dir / "annotated.staging.mp4").write_bytes(b"partial")
+
+    failed = store.create(source, {})
+    failed.status = "failed"
+    failed.error = "Video could not be created."
+    store.save(failed)
+    failed_dir = store.root / failed.id
+    (failed_dir / "annotated.staging.avi").write_bytes(b"partial")
+
+    cancelled = store.create(source, {})
+    cancelled.status = "cancelled"
+    store.save(cancelled)
+    cancelled_dir = store.root / cancelled.id
+    (cancelled_dir / "annotated.staging.mp4").write_bytes(b"partial")
+
+    manager = JobManager(
+        Host(ManagedPipeline([])),
+        store,
+        reader_factory=lambda path: FixedReader(1),
+        encoder_factory=lambda path, fps, width, height: GateEncoder(),
+    )
+    manager.start()
+    manager.close()
+
+    assert not (running_dir / "annotated.staging.mp4").exists()
+    assert not (failed_dir / "annotated.staging.avi").exists()
+    assert not (cancelled_dir / "annotated.staging.mp4").exists()
+    assert (finished_dir / "annotated.mp4").read_bytes() == b"video"
+    assert (finished_dir / "summary.json").is_file()
+
+
+def test_recovery_removes_staged_videos_after_cancel_and_failure(tmp_path):
+    """A real cancel or failure leaves no staging output behind."""
+    store = JobStore(tmp_path / "jobs")
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+
+    class StagingEncoder(GateEncoder):
+        def __init__(self, path):
+            super().__init__()
+            self.path = path
+
+        def write(self, frame):
+            super().write(frame)
+            self.staging = self.path.with_name(self.path.stem + ".staging.mp4")
+            self.staging.write_bytes(b"partial")
+
+        def discard(self):
+            self.staging.unlink(missing_ok=True)
+
+    started = threading.Event()
+    permit = threading.Event()
+    pipeline = ManagedPipeline([_script("slow", "55ABC555"), _script("after", "66ABC666")])
+
+    def on_frame(name, frame_index):
+        if name == "slow" and frame_index == 1:
+            started.set()
+            assert permit.wait(timeout=5)
+
+    pipeline.on_frame = on_frame
+    manager = JobManager(
+        Host(pipeline),
+        store,
+        reader_factory=lambda path: FixedReader(2),
+        encoder_factory=lambda path, fps, width, height: StagingEncoder(path),
+    )
+    manager.start()
+    try:
+        slow = manager.submit(source, {})
+        assert started.wait(timeout=5)
+        manager.cancel(slow.id)
+        permit.set()
+        _wait_until(lambda: manager.get(slow.id).status == "cancelled")
+        slow_dir = store.root / slow.id
+        assert not list(slow_dir.glob("annotated*"))
+        after = manager.submit(source, {})
+        _wait_until(lambda: manager.get(after.id).status == "done")
+    finally:
+        permit.set()
+        manager.close()
+
+
 def test_cancel_cutoff(tmp_path):
     """A cancel accepted on the last frame wins, while finalizing rejects cancels."""
     store = JobStore(tmp_path / "jobs")
@@ -530,6 +728,68 @@ def test_cancel_wins_over_error(tmp_path):
         assert cancelled.error is None
         assert manager.events(job.id).replay(0)[-1]["data"] == {"status": "cancelled"}
     finally:
+        permit.set()
+        manager.close()
+
+
+def test_cancel_publication_waits_for_log_rewrite(tmp_path, monkeypatch):
+    """Cancellation is not visible until plates are gone from the event log."""
+    store = JobStore(tmp_path / "jobs")
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+    pipeline = ManagedPipeline([_script("slow", "55ABC555")])
+    started = threading.Event()
+    permit = threading.Event()
+
+    def on_frame(name, frame_index):
+        if name == "slow" and frame_index == 1:
+            started.set()
+            assert permit.wait(timeout=5)
+
+    pipeline.on_frame = on_frame
+    manager = JobManager(
+        Host(pipeline),
+        store,
+        reader_factory=lambda path: FixedReader(2),
+        encoder_factory=lambda path, fps, width, height: GateEncoder(),
+    )
+    manager.start()
+    replacing = threading.Event()
+    allow = threading.Event()
+    original_replace = Path.replace
+    job_dir = None
+
+    def gated_replace(self, target):
+        if job_dir is not None and self.parent == job_dir and self.name == "events.ndjson.tmp":
+            replacing.set()
+            assert allow.wait(timeout=5)
+        return original_replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", gated_replace)
+    try:
+        job = manager.submit(source, {})
+        job_dir = store.root / job.id
+        assert started.wait(timeout=5)
+        manager.cancel(job.id)
+        permit.set()
+        assert replacing.wait(timeout=5)
+
+        assert store.load(job.id).status == "running"
+        listed = [item for item in manager.list() if item.id == job.id]
+        assert listed[0].status == "running"
+        raw = (job_dir / "events.ndjson").read_text(encoding="utf-8")
+        assert "55ABC555" in raw
+
+        allow.set()
+        _wait_until(lambda: manager.get(job.id).status == "cancelled")
+
+        records = manager.events(job.id).replay(0)
+        assert [record["type"] for record in records] == ["progress", "done"]
+        assert records[-1]["data"] == {"status": "cancelled"}
+        assert "55ABC555" not in (job_dir / "events.ndjson").read_text(encoding="utf-8")
+        assert not (job_dir / "input.mp4").exists()
+    finally:
+        allow.set()
         permit.set()
         manager.close()
 

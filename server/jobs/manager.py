@@ -1,6 +1,7 @@
 """FIFO single-worker job manager."""
 
 import json
+import logging
 import threading
 from collections import deque
 
@@ -8,6 +9,8 @@ from server.events import EventLog
 from server.jobs.runner import JobCancelled, run_job
 from server.jobs.store import ACTIVE_STATUSES, Job, JobConflict, JobStore
 from server.settings_schema import apply_settings
+
+logger = logging.getLogger(__name__)
 
 RESTART_MESSAGE = "Server restarted while this job was running."
 MISSING_INPUT_MESSAGE = "Input file is missing."
@@ -19,7 +22,23 @@ PARTIAL_ARTIFACTS = (
     "plates.csv",
     "annotated.mp4",
     "annotated.avi",
+    "annotated.staging.mp4",
+    "annotated.staging.avi",
 )
+
+
+def _unlink_artifact(path) -> None:
+    """Remove one server-owned file, leaving the job's terminal state reachable."""
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        logger.exception("Could not remove job artifact %s", path)
+
+
+def _remove_partials(job_dir) -> None:
+    """Delete incomplete job outputs; completed downloads are not listed here."""
+    for name in PARTIAL_ARTIFACTS:
+        _unlink_artifact(job_dir / name)
 
 
 def _default_reader(path):
@@ -38,7 +57,7 @@ def _default_encoder(path, fps, width, height):
 
 def _remove_input(job: Job, job_dir) -> None:
     """Delete the server-owned input copy once a job ends."""
-    (job_dir / f"input{job.input_suffix}").unlink(missing_ok=True)
+    _unlink_artifact(job_dir / f"input{job.input_suffix}")
 
 
 class JobManager:
@@ -81,16 +100,22 @@ class JobManager:
         for job in sorted(self.store.list(), key=lambda item: item.ordinal):
             job_dir = self.store.root / job.id
             if job.status == "running":
+                restart_payload = {"status": "failed", "message": RESTART_MESSAGE}
+                events = EventLog(job_dir)
+                records = events.replay(0)
+                last = records[-1] if records else None
+                if last is not None and last["type"] == "error" and last["data"] == restart_payload:
+                    pass
+                elif last is not None and last["type"] in {"done", "error"}:
+                    events.rewrite_terminal("error", restart_payload)
+                else:
+                    events.append("error", restart_payload)
                 job.status = "failed"
                 job.phase = None
                 job.error = RESTART_MESSAGE
                 self.store.save(job)
                 _remove_input(job, job_dir)
-                for name in PARTIAL_ARTIFACTS:
-                    (job_dir / name).unlink(missing_ok=True)
-                EventLog(job_dir).append(
-                    "error", {"status": "failed", "message": RESTART_MESSAGE}
-                )
+                _remove_partials(job_dir)
             elif job.status == "queued":
                 if not (job_dir / f"input{job.input_suffix}").is_file():
                     job.status = "failed"
@@ -104,6 +129,8 @@ class JobManager:
                     self._queue.append(job.id)
             elif job.status in {"done", "failed", "cancelled"}:
                 _remove_input(job, job_dir)
+                if job.status != "done":
+                    _remove_partials(job_dir)
                 events = EventLog(job_dir)
                 if not any(
                     record["type"] in {"done", "error"} for record in events.replay(0)
@@ -291,15 +318,17 @@ class JobManager:
     def _finish_cancelled(self, job: Job, events: EventLog) -> None:
         """Commit a cancelled job, keeping status and progress only."""
         job_dir = self.store.root / job.id
-        job.status = "cancelled"
-        job.phase = None
-        job.error = None
-        self.store.save(job)
+        cancelled = Job.from_dict(job.to_dict())
+        cancelled.status = "cancelled"
+        cancelled.phase = None
+        cancelled.error = None
         _remove_input(job, job_dir)
-        for name in PARTIAL_ARTIFACTS:
-            (job_dir / name).unlink(missing_ok=True)
-        events.append("done", {"status": "cancelled"})
+        _remove_partials(job_dir)
         with self._condition:
+            events.commit_cancellation(
+                {"status": "cancelled"},
+                commit=lambda: self.store.save(cancelled),
+            )
             self._cancel_requested.discard(job.id)
             if self._current is not None and self._current.id == job.id:
                 self._current = None
@@ -326,8 +355,7 @@ class JobManager:
         job.error = message
         self.store.save(job)
         _remove_input(job, job_dir)
-        for name in PARTIAL_ARTIFACTS:
-            (job_dir / name).unlink(missing_ok=True)
+        _remove_partials(job_dir)
         events.append("error", {"status": "failed", "message": message})
         with self._condition:
             if self._current is not None and self._current.id == job.id:

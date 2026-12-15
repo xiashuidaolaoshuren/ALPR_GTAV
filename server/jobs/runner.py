@@ -1,5 +1,6 @@
 """Execution of one persisted video job."""
 
+import logging
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -9,6 +10,8 @@ from server.results import BestReadings
 from server.settings_schema import apply_settings
 from src.pipeline.exports import export_csv, export_json
 from src.pipeline.utils import draw_tracks_on_frame
+
+logger = logging.getLogger(__name__)
 
 
 class JobCancelled(Exception):
@@ -59,56 +62,71 @@ def run_job(
                 encoder = encoder_factory(
                     job_dir / "annotated.mp4", reader.fps, reader.width, reader.height
                 )
-                for index, frame in reader.read_frames(1):
-                    if should_cancel is not None and should_cancel():
-                        raise JobCancelled()
-                    tracks = pipeline.process_frame(frame)
-                    active = {
-                        track_id: track
-                        for track_id, track in tracks.items()
-                        if track.is_active
-                    }
-                    recognized = [track for track in active.values() if track.text is not None]
-                    plates_detected += len(active)
-                    plates_recognized += len(recognized)
-                    results.append(
-                        {
-                            "frame": index,
-                            "timestamp": index / reader.fps,
-                            "tracks": [
-                                {
-                                    "id": track.id,
-                                    "text": track.text,
-                                    "ocr_confidence": (
-                                        round(track.ocr_confidence, 3) if track.text else 0.0
-                                    ),
-                                    "detection_confidence": round(
-                                        track.detection_confidence, 3
-                                    ),
-                                    "bbox": list(track.bbox),
-                                    "age": track.age,
-                                }
-                                for track in active.values()
-                            ],
+                finalized = False
+                try:
+                    for index, frame in reader.read_frames(1):
+                        if should_cancel is not None and should_cancel():
+                            raise JobCancelled()
+                        tracks = pipeline.process_frame(frame)
+                        active = {
+                            track_id: track
+                            for track_id, track in tracks.items()
+                            if track.is_active
                         }
-                    )
-                    for row in readings.observe(index, active):
-                        events.append("plate", asdict(row))
-                    completed += 1
-                    elapsed = time.perf_counter() - started
-                    job.progress = {
-                        "frame": completed,
-                        "total": reader.total_frames,
-                        "fps": completed / elapsed if elapsed else 0,
-                        "phase": "processing",
-                    }
-                    events.append("progress", dict(job.progress))
-                    encoder.write(draw_tracks_on_frame(frame, tracks))
-                if completed == 0:
-                    raise ValueError("Video contains no decodable frames.")
-                if begin_finalizing is not None and not begin_finalizing():
-                    raise JobCancelled()
-                encode_result = encoder.finalize()
+                        recognized = [
+                            track for track in active.values() if track.text is not None
+                        ]
+                        plates_detected += len(active)
+                        plates_recognized += len(recognized)
+                        results.append(
+                            {
+                                "frame": index,
+                                "timestamp": index / reader.fps,
+                                "tracks": [
+                                    {
+                                        "id": track.id,
+                                        "text": track.text,
+                                        "ocr_confidence": (
+                                            round(track.ocr_confidence, 3)
+                                            if track.text
+                                            else 0.0
+                                        ),
+                                        "detection_confidence": round(
+                                            track.detection_confidence, 3
+                                        ),
+                                        "bbox": list(track.bbox),
+                                        "age": track.age,
+                                    }
+                                    for track in active.values()
+                                ],
+                            }
+                        )
+                        for row in readings.observe(index, active):
+                            events.append("plate", asdict(row))
+                        completed += 1
+                        elapsed = time.perf_counter() - started
+                        job.progress = {
+                            "frame": completed,
+                            "total": reader.total_frames,
+                            "fps": completed / elapsed if elapsed else 0,
+                            "phase": "processing",
+                        }
+                        events.append("progress", dict(job.progress))
+                        encoder.write(draw_tracks_on_frame(frame, tracks))
+                    if completed == 0:
+                        raise ValueError("Video contains no decodable frames.")
+                    if begin_finalizing is not None and not begin_finalizing():
+                        raise JobCancelled()
+                    encode_result = encoder.finalize()
+                    finalized = True
+                finally:
+                    if not finalized:
+                        try:
+                            encoder.discard()
+                        except Exception:
+                            logger.exception(
+                                "Failed to discard encoder output for job %s", job.id
+                            )
                 job.video_info = {
                     "fps": reader.fps,
                     "width": reader.width,

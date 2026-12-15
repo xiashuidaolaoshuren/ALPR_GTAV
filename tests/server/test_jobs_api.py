@@ -497,6 +497,91 @@ def test_job_cancel(tmp_path):
         release_finalizing.set()
 
 
+def test_cancel_publication_is_atomic_for_rest_and_sse(tmp_path, monkeypatch):
+    """REST, history, and SSE never expose a cancelled job with plate data."""
+    store = JobStore(tmp_path / "jobs")
+    pipeline = ApiPipeline([[{1: track(1, "55ABC555", 0.9)}] * 2])
+    started = threading.Event()
+    permit = threading.Event()
+
+    def on_frame(frame_index):
+        if pipeline.reset_count == 1 and frame_index == 1:
+            started.set()
+            assert permit.wait(timeout=5)
+
+    pipeline.on_frame = on_frame
+    replacing = threading.Event()
+    allow = threading.Event()
+    original_replace = Path.replace
+    job_dir = None
+
+    def gated_replace(self, target):
+        if job_dir is not None and self.parent == job_dir and self.name == "events.ndjson.tmp":
+            replacing.set()
+            assert allow.wait(timeout=5)
+        return original_replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", gated_replace)
+    app = create_app(
+        ApiHost(pipeline),
+        jobs_root=store.root,
+        reader_factory=lambda path: ApiReader(2),
+        encoder_factory=lambda path, fps, width, height: ApiEncoder(path),
+    )
+    try:
+        with TestClient(app) as client:
+            try:
+                source = tmp_path / "clip.mp4"
+                source.write_bytes(b"clip")
+                job = app.state.job_manager.submit(source, {})
+                job_dir = store.root / job.id
+                assert started.wait(timeout=5)
+                assert client.post(f"/api/jobs/{job.id}/cancel").status_code == 200
+                permit.set()
+                assert replacing.wait(timeout=5)
+
+                listed = client.get("/api/jobs").json()
+                assert [item["status"] for item in listed if item["id"] == job.id] == ["running"]
+                raw = (job_dir / "events.ndjson").read_text(encoding="utf-8")
+                assert "55ABC555" in raw
+
+                allow.set()
+                wait_until(lambda: store.load(job.id).status == "cancelled")
+                detail = client.get(f"/api/jobs/{job.id}").json()
+                assert detail["status"] == "cancelled"
+                assert detail["progress"]["frame"] == 1
+                listed = client.get("/api/jobs").json()
+                assert [item["status"] for item in listed if item["id"] == job.id] == [
+                    "cancelled"
+                ]
+
+                replay = parse_sse(client.get(f"/api/jobs/{job.id}/events").text)
+                assert [event[0] for event in replay] == ["progress", "done"]
+                assert replay[-1][2] == {"status": "cancelled"}
+                assert "55ABC555" not in client.get(f"/api/jobs/{job.id}/events").text
+
+                resumed = parse_sse(
+                    client.get(
+                        f"/api/jobs/{job.id}/events", headers={"Last-Event-ID": "1"}
+                    ).text
+                )
+                assert [event[0] for event in resumed] == ["progress", "done"]
+                assert [int(event[1]) for event in resumed] == sorted(
+                    int(event[1]) for event in resumed
+                )
+                assert all(int(event[1]) > 1 for event in resumed)
+                assert "55ABC555" not in str(resumed)
+
+                for name in ("summary.csv", "plates.json", "plates.csv", "video"):
+                    assert client.get(f"/api/jobs/{job.id}/{name}").status_code == 404
+            finally:
+                allow.set()
+                permit.set()
+    finally:
+        allow.set()
+        permit.set()
+
+
 def test_job_delete(tmp_path):
     """Delete refuses active jobs and removes a terminal job folder once."""
     import uuid

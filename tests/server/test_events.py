@@ -254,3 +254,94 @@ def test_cancel_caught_up(tmp_path):
         "3",
         {"status": "cancelled"},
     )
+
+
+def test_commit_cancellation_withholds_terminal(tmp_path):
+    """A waiting subscriber gets the cancellation only after commit returns."""
+    log = EventLog(tmp_path)
+    progress = {"frame": 1, "total": 3, "fps": 5, "phase": "processing"}
+    plate = {
+        "track_id": 1,
+        "text": "99XYZ999",
+        "confidence": 0.9,
+        "first_frame": 1,
+        "best_frame": 1,
+    }
+    log.append("progress", progress)
+    log.append("plate", plate)
+    callback_started = threading.Event()
+    release_callback = threading.Event()
+    failures = []
+
+    def commit():
+        callback_started.set()
+        assert release_callback.wait(timeout=5)
+
+    def run_commit():
+        try:
+            log.commit_cancellation({"status": "cancelled"}, commit=commit)
+        except Exception as exc:  # pragma: no cover - surfaced below
+            failures.append(exc)
+
+    async def follow():
+        stream = log.stream(0)
+        first = await anext(stream)
+        second = await anext(stream)
+        worker = threading.Thread(target=run_commit)
+        worker.start()
+        try:
+            started = await asyncio.to_thread(callback_started.wait, 2)
+            assert started
+            tail = asyncio.ensure_future(anext(stream))
+            await asyncio.sleep(0.05)
+            assert not tail.done(), "cancellation was visible before commit returned"
+            release_callback.set()
+            third = await asyncio.wait_for(tail, timeout=2)
+            remaining = [event async for event in stream]
+        finally:
+            release_callback.set()
+        worker.join(timeout=5)
+        return first, second, third, remaining
+
+    first, second, third, remaining = asyncio.run(asyncio.wait_for(follow(), timeout=3))
+    assert (first.event, first.id) == ("progress", "1")
+    assert (second.event, second.id) == ("plate", "2")
+    assert (third.event, third.id, json.loads(third.data)) == (
+        "done",
+        "3",
+        {"status": "cancelled"},
+    )
+    assert remaining == []
+    assert failures == []
+    assert log.replay(0) == [
+        {"id": 1, "type": "progress", "data": progress},
+        {"id": 3, "type": "done", "data": {"status": "cancelled"}},
+    ]
+
+
+def test_commit_cancellation_rolls_back_on_commit_failure(tmp_path):
+    """A failed commit restores the log instead of publishing a cancellation."""
+    log = EventLog(tmp_path)
+    progress = {"frame": 1, "total": 2, "fps": 5, "phase": "processing"}
+    plate = {
+        "track_id": 1,
+        "text": "99XYZ999",
+        "confidence": 0.9,
+        "first_frame": 1,
+        "best_frame": 1,
+    }
+    log.append("progress", progress)
+    log.append("plate", plate)
+
+    with pytest.raises(OSError, match="disk full"):
+        log.commit_cancellation(
+            {"status": "cancelled"},
+            commit=lambda: (_ for _ in ()).throw(OSError("disk full")),
+        )
+
+    assert log.replay(0) == [
+        {"id": 1, "type": "progress", "data": progress},
+        {"id": 2, "type": "plate", "data": plate},
+    ]
+    assert "99XYZ999" in (tmp_path / "events.ndjson").read_text(encoding="utf-8")
+    assert log.append("done", {"status": "done"}) == 3

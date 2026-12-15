@@ -52,7 +52,7 @@ class EventLog:
             if self._sealed:
                 raise RuntimeError("Event log is sealed")
             if event_type == "done" and data.get("status") == "cancelled":
-                return self._replace_with_cancellation(data)
+                return self._replace_with_terminal("done", data)
             event_id = self._next_id
             record = {"id": event_id, "type": event_type, "data": data}
             self._sealed = event_type in {"done", "error"}
@@ -62,8 +62,8 @@ class EventLog:
             self._next_id += 1
             return event_id
 
-    def _replace_with_cancellation(self, data: dict) -> int:
-        """Keep progress events and one newer cancelled terminal.
+    def _replace_with_terminal(self, event_type: str, data: dict) -> int:
+        """Keep progress events and one newer terminal of ``event_type``.
 
         The caller must hold the log lock. Removed ids are not reused.
         """
@@ -78,7 +78,7 @@ class EventLog:
                 if record["type"] == "progress":
                     progress.append(record)
         terminal_id = max_id + 1
-        progress.append({"id": terminal_id, "type": "done", "data": data})
+        progress.append({"id": terminal_id, "type": event_type, "data": data})
         temporary = self.path.with_name(self.path.name + ".tmp")
         replaced = False
         try:
@@ -93,6 +93,61 @@ class EventLog:
         self._sealed = True
         self._generation += 1
         return terminal_id
+
+    def rewrite_terminal(self, event_type: str, data: dict) -> int:
+        """Replace a sealed terminal while retaining progress records.
+
+        Used to reconcile a cancellation commit interrupted before metadata
+        changed. Removed ids are not reused.
+
+        Args:
+            event_type: Replacement terminal type, such as ``error``.
+            data: Replacement terminal payload.
+
+        Returns:
+            The new terminal event id.
+        """
+        with self._lock:
+            if not self._sealed:
+                raise RuntimeError("Event log is not sealed")
+            return self._replace_with_terminal(event_type, data)
+
+    def commit_cancellation(self, data: dict, commit=None) -> int:
+        """Replace plate events with a cancellation terminal and run commit atomically.
+
+        Readers stay behind the log lock until ``commit`` returns, so the
+        rewritten log and the caller's persisted state become visible together.
+        If ``commit`` raises, the previous log content is restored and the error
+        propagates.
+
+        Args:
+            data: Cancellation payload, normally ``{"status": "cancelled"}``.
+            commit: Optional callback run while readers are held.
+
+        Returns:
+            The terminal event id.
+        """
+        with self._lock:
+            if self._sealed:
+                raise RuntimeError("Event log is sealed")
+            previous_bytes = self.path.read_bytes() if self.path.is_file() else None
+            previous_next_id = self._next_id
+            terminal_id = self._replace_with_terminal("done", data)
+            if commit is not None:
+                try:
+                    commit()
+                except BaseException:
+                    if previous_bytes is None:
+                        self.path.unlink(missing_ok=True)
+                    else:
+                        temporary = self.path.with_name(self.path.name + ".tmp")
+                        temporary.write_bytes(previous_bytes)
+                        temporary.replace(self.path)
+                    self._next_id = previous_next_id
+                    self._sealed = False
+                    self._generation += 1
+                    raise
+            return terminal_id
 
     def replay(self, after_id: int = 0) -> list[dict]:
         """Return stored records whose ids are strictly above ``after_id``.

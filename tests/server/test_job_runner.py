@@ -10,7 +10,7 @@ import pytest
 
 from server.encode import EncodeResult
 from server.events import EventLog
-from server.jobs.runner import run_job
+from server.jobs.runner import JobCancelled, run_job
 from server.jobs.store import JobStore
 from src.tracking.tracker import PlateTrack
 
@@ -80,15 +80,20 @@ class RecordingReader:
 
 
 class RecordingEncoder:
-    def __init__(self, result=None):
+    def __init__(self, result=None, on_finalize=None):
         self.frames = []
         self.discarded = False
+        self.finalize_calls = 0
         self.result = result or EncodeResult(None, [])
+        self.on_finalize = on_finalize
 
     def write(self, frame):
         self.frames.append(frame.copy())
 
     def finalize(self):
+        self.finalize_calls += 1
+        if self.on_finalize is not None:
+            self.on_finalize()
         return self.result
 
     def discard(self):
@@ -416,6 +421,140 @@ def test_job_video_result(tmp_path, monkeypatch):
     assert broken.warnings == ["Video could not be created."]
     assert (broken_dir / "summary.json").is_file()
     assert (broken_dir / "plates.json").is_file()
+
+
+def test_unfinished_encoder_is_discarded(tmp_path):
+    """Cancel and failure discard the encoder once; success finalizes without discarding."""
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+    store = JobStore(tmp_path / "jobs")
+
+    cancelled = store.create(source, {})
+    cancel_encoder = RecordingEncoder()
+    checks = [0]
+
+    def should_cancel():
+        checks[0] += 1
+        return checks[0] > 1
+
+    with pytest.raises(JobCancelled):
+        run_job(
+            cancelled,
+            store.root / cancelled.id,
+            Host(ScriptedPipeline()),
+            EventLog(store.root / cancelled.id),
+            reader_factory=lambda path: RecordingReader(),
+            encoder_factory=lambda path, fps, width, height: cancel_encoder,
+            should_cancel=should_cancel,
+        )
+    assert cancel_encoder.discarded
+    assert cancel_encoder.finalize_calls == 0
+    assert len(cancel_encoder.frames) == 1
+
+    failed = store.create(source, {})
+    fail_encoder = RecordingEncoder()
+    fail_pipeline = ScriptedPipeline()
+    original_process = fail_pipeline.process_frame
+
+    def boom_on_second(frame):
+        if fail_pipeline.frame_count == 1:
+            raise RuntimeError("detector exploded")
+        return original_process(frame)
+
+    fail_pipeline.process_frame = boom_on_second
+    with pytest.raises(RuntimeError, match="detector exploded"):
+        run_job(
+            failed,
+            store.root / failed.id,
+            Host(fail_pipeline),
+            EventLog(store.root / failed.id),
+            reader_factory=lambda path: RecordingReader(),
+            encoder_factory=lambda path, fps, width, height: fail_encoder,
+        )
+    assert fail_encoder.discarded
+    assert fail_encoder.finalize_calls == 0
+
+    broken = store.create(source, {})
+    broken_encoder = RecordingEncoder(
+        on_finalize=lambda: (_ for _ in ()).throw(RuntimeError("encoder exploded"))
+    )
+    with pytest.raises(RuntimeError, match="encoder exploded"):
+        run_job(
+            broken,
+            store.root / broken.id,
+            Host(ScriptedPipeline()),
+            EventLog(store.root / broken.id),
+            reader_factory=lambda path: RecordingReader(),
+            encoder_factory=lambda path, fps, width, height: broken_encoder,
+        )
+    assert broken_encoder.discarded
+
+    ok = store.create(source, {})
+    ok_encoder = RecordingEncoder()
+    run_job(
+        ok,
+        store.root / ok.id,
+        Host(ScriptedPipeline()),
+        EventLog(store.root / ok.id),
+        reader_factory=lambda path: RecordingReader(),
+        encoder_factory=lambda path, fps, width, height: ok_encoder,
+    )
+    assert ok_encoder.finalize_calls == 1
+    assert not ok_encoder.discarded
+
+
+def test_discard_failure_preserves_primary_error(tmp_path):
+    """A failing discard must not mask the processing error or cancellation."""
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+    store = JobStore(tmp_path / "jobs")
+
+    class FailingDiscardEncoder(RecordingEncoder):
+        def discard(self):
+            super().discard()
+            raise PermissionError("annotated.mp4 is locked")
+
+    failed = store.create(source, {})
+    pipeline = ScriptedPipeline()
+    original_process = pipeline.process_frame
+
+    def boom(frame):
+        if pipeline.frame_count == 1:
+            raise RuntimeError("detector exploded")
+        return original_process(frame)
+
+    pipeline.process_frame = boom
+    encoder = FailingDiscardEncoder()
+    with pytest.raises(RuntimeError, match="detector exploded"):
+        run_job(
+            failed,
+            store.root / failed.id,
+            Host(pipeline),
+            EventLog(store.root / failed.id),
+            reader_factory=lambda path: RecordingReader(),
+            encoder_factory=lambda path, fps, width, height: encoder,
+        )
+    assert encoder.discarded
+
+    cancelled = store.create(source, {})
+    cancel_encoder = FailingDiscardEncoder()
+    checks = [0]
+
+    def should_cancel():
+        checks[0] += 1
+        return checks[0] > 1
+
+    with pytest.raises(JobCancelled):
+        run_job(
+            cancelled,
+            store.root / cancelled.id,
+            Host(ScriptedPipeline()),
+            EventLog(store.root / cancelled.id),
+            reader_factory=lambda path: RecordingReader(),
+            encoder_factory=lambda path, fps, width, height: cancel_encoder,
+            should_cancel=should_cancel,
+        )
+    assert cancel_encoder.discarded
 
 
 def _tracks(*specs):
