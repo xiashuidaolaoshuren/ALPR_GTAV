@@ -59,6 +59,7 @@ def run_job(
             started = time.perf_counter()
             completed = 0
             with reader_factory(job_dir / f"input{job.input_suffix}") as reader:
+                events.append("log", {"message": "Processing video."})
                 encoder = encoder_factory(
                     job_dir / "annotated.mp4", reader.fps, reader.width, reader.height
                 )
@@ -117,6 +118,7 @@ def run_job(
                         raise ValueError("Video contains no decodable frames.")
                     if begin_finalizing is not None and not begin_finalizing():
                         raise JobCancelled()
+                    events.append("log", {"message": "Finalizing video and exports."})
                     encode_result = encoder.finalize()
                     finalized = True
                 finally:
@@ -137,6 +139,8 @@ def run_job(
                     ),
                 }
                 job.warnings = list(encode_result.warnings)
+                for warning in job.warnings:
+                    events.append("log", {"message": warning})
             elapsed = time.perf_counter() - started
             stats = {
                 "frames_processed": completed,
@@ -159,6 +163,7 @@ def run_job(
             export_csv(results, str(job_dir / "plates.csv"))
             (job_dir / "summary.json").write_text(readings.to_json() + "\n", encoding="utf-8")
             (job_dir / "summary.csv").write_text(readings.to_csv(), encoding="utf-8")
+            events.append("log", {"message": "Results exported."})
             pipeline.tracks = {}
             pipeline.frame_count = 0
         finally:

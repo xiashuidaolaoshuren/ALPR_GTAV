@@ -779,6 +779,15 @@ def test_slice_exit(tmp_path, monkeypatch):
         range_response = client.get(
             f"/api/jobs/{job_id}/video", headers={"Range": "bytes=0-4"}
         )
+        finalizing_log = next(
+            event
+            for event in parse_sse(events_response.text)
+            if event[0] == "log" and event[2] == {"message": "Finalizing video and exports."}
+        )
+        resume_response = client.get(
+            f"/api/jobs/{job_id}/events",
+            headers={"Last-Event-ID": finalizing_log[1]},
+        )
 
     assert events_response.status_code == 200
     events = parse_sse(events_response.text)
@@ -797,6 +806,24 @@ def test_slice_exit(tmp_path, monkeypatch):
     )
     assert types.index("done") > finalizing_index
     assert types.index("plate") < finalizing_index
+    finalizing_log_index = next(
+        index
+        for index, event in enumerate(events)
+        if event[0] == "log" and event[2] == {"message": "Finalizing video and exports."}
+    )
+    assert finalizing_log_index > finalizing_index
+    assert finalizing_log_index < types.index("done")
+    exported_index = next(
+        index
+        for index, event in enumerate(events)
+        if event[0] == "log" and event[2] == {"message": "Results exported."}
+    )
+    assert finalizing_log_index < exported_index < types.index("done")
+    assert resume_response.status_code == 200
+    resumed = parse_sse(resume_response.text)
+    assert resumed == [
+        event for event in events if int(event[1]) > int(finalizing_log[1])
+    ]
     assert events[-1][2] == {"status": "done"}
 
     assert set(detail) == PUBLIC_JOB_KEYS

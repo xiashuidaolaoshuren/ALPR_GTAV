@@ -297,6 +297,56 @@ def test_recovery_after_interrupted_cancellation_commit(tmp_path):
         assert not (job_dir / "input.mp4").exists()
 
 
+def test_export_failure_reports_error_not_done(tmp_path):
+    """A managed export failure ends in error without a completion log."""
+    store = JobStore(tmp_path / "jobs")
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+    scripts = [_script("export_fail", "44ABC444"), _script("next", "77ABC777")]
+    encoder_calls = [0]
+
+    class BlockingSummaryEncoder(GateEncoder):
+        def __init__(self, path):
+            super().__init__()
+            self.path = path
+
+        def finalize(self):
+            (self.path.parent / "summary.csv").mkdir()
+            return super().finalize()
+
+    def make_encoder(path, fps, width, height):
+        encoder_calls[0] += 1
+        if encoder_calls[0] == 1:
+            return BlockingSummaryEncoder(path)
+        return GateEncoder()
+
+    manager = JobManager(
+        Host(ManagedPipeline(scripts)),
+        store,
+        reader_factory=lambda path: FixedReader(2),
+        encoder_factory=make_encoder,
+    )
+    manager.start()
+    try:
+        failing = manager.submit(source, {})
+        following = manager.submit(source, {})
+        _wait_until(lambda: manager.get(following.id).status == "done")
+
+        job = manager.get(failing.id)
+        assert job.status == "failed"
+        assert job.error
+        records = manager.events(failing.id).replay(0)
+        assert records[-1]["type"] == "error"
+        assert records[-1]["data"]["status"] == "failed"
+        assert not any(record["type"] == "done" for record in records)
+        messages = [
+            record["data"]["message"] for record in records if record["type"] == "log"
+        ]
+        assert "Results exported." not in messages
+    finally:
+        manager.close()
+
+
 def test_recovery_terminal(tmp_path):
     """Recovery completes interrupted terminal commits exactly once."""
     store = JobStore(tmp_path / "jobs")
@@ -932,23 +982,19 @@ def test_queued_subscription(tmp_path):
 
         async def follow():
             stream = queued_log.stream(0)
-            first = await anext(stream)
-            second_event = await anext(stream)
+            pre = []
+            while not ({"plate", "progress"} <= {event.event for event in pre}):
+                pre.append(await anext(stream))
             await asyncio.to_thread(manager.cancel, second.id)
             second_permit.set()
             rest = [event async for event in stream]
-            return first, second_event, rest
+            return pre, rest
 
-        first_event, plate_event, rest = asyncio.run(asyncio.wait_for(follow(), timeout=3))
-        delivered = [
-            (event.event, json.loads(event.data)) for event in [first_event, plate_event, *rest]
-        ]
-        assert {event.event for event in [first_event, plate_event]} == {"progress", "plate"}
-        plate = next(
-            json.loads(event.data)
-            for event in [first_event, plate_event]
-            if event.event == "plate"
-        )
+        pre, rest = asyncio.run(asyncio.wait_for(follow(), timeout=3))
+        pre_types = [event.event for event in pre]
+        assert pre_types == ["log", "plate", "progress"]
+        assert json.loads(pre[0].data) == {"message": "Processing video."}
+        plate = json.loads(pre[1].data)
         assert plate == {
             "track_id": 1,
             "text": "98ABC765",
@@ -956,6 +1002,7 @@ def test_queued_subscription(tmp_path):
             "first_frame": 0,
             "best_frame": 0,
         }
+        delivered = [(event.event, json.loads(event.data)) for event in rest]
         assert delivered[-1] == ("done", {"status": "cancelled"})
         assert all(event.event not in {"plate", "log"} for event in rest)
         assert manager.get(second.id).status == "cancelled"

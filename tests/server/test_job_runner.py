@@ -196,6 +196,17 @@ def test_job_updates(tmp_path, monkeypatch):
     )
 
     records = events.replay(0)
+    logs = [record for record in records if record["type"] == "log"]
+    assert [record["data"] for record in logs] == [
+        {"message": "Processing video."},
+        {"message": "Finalizing video and exports."},
+        {"message": "Results exported."},
+    ]
+    assert records[0] == {
+        "id": 1,
+        "type": "log",
+        "data": {"message": "Processing video."},
+    }
     progress = [record for record in records if record["type"] == "progress"]
     plates = [record for record in records if record["type"] == "plate"]
     assert [item["data"]["frame"] for item in progress] == [1, 2, 3]
@@ -400,6 +411,17 @@ def test_job_video_result(tmp_path, monkeypatch):
     }
     assert fallback.warnings == ["Video may not play in browsers."]
     assert (fallback_dir / "summary.json").is_file()
+    fallback_logs = [
+        record["data"]["message"]
+        for record in EventLog(fallback_dir).replay(0)
+        if record["type"] == "log"
+    ]
+    assert fallback_logs == [
+        "Processing video.",
+        "Finalizing video and exports.",
+        "Video may not play in browsers.",
+        "Results exported.",
+    ]
 
     broken = store.create(source, {})
     broken_dir = store.root / broken.id
@@ -421,6 +443,45 @@ def test_job_video_result(tmp_path, monkeypatch):
     assert broken.warnings == ["Video could not be created."]
     assert (broken_dir / "summary.json").is_file()
     assert (broken_dir / "plates.json").is_file()
+    broken_logs = [
+        record["data"]["message"]
+        for record in EventLog(broken_dir).replay(0)
+        if record["type"] == "log"
+    ]
+    assert broken_logs == [
+        "Processing video.",
+        "Finalizing video and exports.",
+        "Video could not be created.",
+        "Results exported.",
+    ]
+
+    multi = store.create(source, {})
+    multi_dir = store.root / multi.id
+    multi_warnings = [
+        "Video may not play in browsers.",
+        "Video conversion failed.",
+    ]
+    run_job(
+        multi,
+        multi_dir,
+        Host(ScriptedPipeline()),
+        EventLog(multi_dir),
+        reader_factory=lambda path: RecordingReader(),
+        encoder_factory=lambda path, fps, width, height: RecordingEncoder(
+            EncodeResult(multi_dir / "annotated.avi", multi_warnings)
+        ),
+    )
+    multi_logs = [
+        record["data"]["message"]
+        for record in EventLog(multi_dir).replay(0)
+        if record["type"] == "log"
+    ]
+    assert multi_logs == [
+        "Processing video.",
+        "Finalizing video and exports.",
+        *multi_warnings,
+        "Results exported.",
+    ]
 
 
 def test_unfinished_encoder_is_discarded(tmp_path):
@@ -555,6 +616,119 @@ def test_discard_failure_preserves_primary_error(tmp_path):
             should_cancel=should_cancel,
         )
     assert cancel_encoder.discarded
+
+
+def test_finalizing_log_precedes_video_finalization(tmp_path):
+    """Finalization acceptance is logged before the encoder finalizes."""
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+    store = JobStore(tmp_path / "jobs")
+    job = store.create(source, {})
+    job_dir = store.root / job.id
+    events = EventLog(job_dir)
+    seen_at_finalize = []
+
+    def snapshot():
+        seen_at_finalize.extend(
+            record["data"] for record in events.replay(0) if record["type"] == "log"
+        )
+
+    encoder = RecordingEncoder(on_finalize=snapshot)
+    run_job(
+        job,
+        job_dir,
+        Host(ScriptedPipeline()),
+        events,
+        reader_factory=lambda path: RecordingReader(),
+        encoder_factory=lambda path, fps, width, height: encoder,
+    )
+    assert seen_at_finalize == [
+        {"message": "Processing video."},
+        {"message": "Finalizing video and exports."},
+    ]
+
+    refused = store.create(source, {})
+    refused_dir = store.root / refused.id
+    refused_events = EventLog(refused_dir)
+    refused_encoder = RecordingEncoder()
+    with pytest.raises(JobCancelled):
+        run_job(
+            refused,
+            refused_dir,
+            Host(ScriptedPipeline()),
+            refused_events,
+            reader_factory=lambda path: RecordingReader(),
+            encoder_factory=lambda path, fps, width, height: refused_encoder,
+            begin_finalizing=lambda: False,
+        )
+    assert refused_encoder.finalize_calls == 0
+    messages = [
+        record["data"]["message"]
+        for record in refused_events.replay(0)
+        if record["type"] == "log"
+    ]
+    assert messages == ["Processing video."]
+
+
+def test_reader_entry_failure_has_no_startup_log(tmp_path):
+    """The processing message is emitted only after the reader opens."""
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+    store = JobStore(tmp_path / "jobs")
+    job = store.create(source, {})
+    job_dir = store.root / job.id
+    events = EventLog(job_dir)
+
+    class BrokenReader:
+        fps = 10
+        total_frames = 2
+        width = 6
+        height = 4
+
+        def __enter__(self):
+            raise RuntimeError("cannot open video")
+
+        def __exit__(self, *exc):
+            pass
+
+    with pytest.raises(RuntimeError, match="cannot open video"):
+        run_job(
+            job,
+            job_dir,
+            Host(ScriptedPipeline()),
+            events,
+            reader_factory=lambda path: BrokenReader(),
+            encoder_factory=lambda path, fps, width, height: RecordingEncoder(),
+        )
+    assert events.replay(0) == []
+
+
+def test_export_failure_has_no_completion_log(tmp_path):
+    """A failed summary write never logs successful export."""
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+    store = JobStore(tmp_path / "jobs")
+    job = store.create(source, {})
+    job_dir = store.root / job.id
+    (job_dir / "summary.csv").mkdir()
+    events = EventLog(job_dir)
+
+    with pytest.raises(OSError):
+        run_job(
+            job,
+            job_dir,
+            Host(ScriptedPipeline()),
+            events,
+            reader_factory=lambda path: RecordingReader(),
+            encoder_factory=lambda path, fps, width, height: RecordingEncoder(),
+        )
+
+    messages = [
+        record["data"]["message"]
+        for record in events.replay(0)
+        if record["type"] == "log"
+    ]
+    assert messages == ["Processing video.", "Finalizing video and exports."]
 
 
 def _tracks(*specs):
