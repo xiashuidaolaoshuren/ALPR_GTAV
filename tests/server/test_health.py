@@ -469,6 +469,50 @@ def test_health_static_absent_build_still_serves_api(monkeypatch, tmp_path):
         assert client.get("/").status_code == 404
 
 
+def test_spa_deep_link_returns_index_html(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from server import app as server_app
+
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<html>ALPR</html>", encoding="utf-8")
+    monkeypatch.setattr(server_app, "WEB_DIST_DIR", dist)
+
+    with TestClient(server_app.create_app(make_host(), jobs_root=tmp_path / "jobs")) as client:
+        response = client.get("/jobs/abc")
+        assert response.status_code == 200
+        assert response.text == "<html>ALPR</html>"
+
+
+def test_spa_unknown_api_path_stays_404(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from server import app as server_app
+
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<html>ALPR</html>", encoding="utf-8")
+    monkeypatch.setattr(server_app, "WEB_DIST_DIR", dist)
+
+    with TestClient(server_app.create_app(make_host(), jobs_root=tmp_path / "jobs")) as client:
+        assert client.get("/api/nope").status_code == 404
+
+
+def test_spa_missing_asset_stays_404(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from server import app as server_app
+
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<html>ALPR</html>", encoding="utf-8")
+    monkeypatch.setattr(server_app, "WEB_DIST_DIR", dist)
+
+    with TestClient(server_app.create_app(make_host(), jobs_root=tmp_path / "jobs")) as client:
+        assert client.get("/assets/gone.js").status_code == 404
+
+
 def test_settings_endpoint_returns_startup_snapshot(tmp_path):
     from fastapi.testclient import TestClient
 

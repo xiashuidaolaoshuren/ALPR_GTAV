@@ -67,6 +67,8 @@ Order is **backend-first**: the results/cancel/recovery contracts constrain what
 | Path | Create/Modify | Responsibility | Public surface | Status |
 |---|---|---|---|---|
 | `web/` scaffold | create | Vite, React, TS, Tailwind v4, shadcn/ui, Vitest, Router, TanStack Query | `npm run dev/build/test`, `VITE_MODE` | provisional |
+| `server/app.py` | modify (F1) | SPA fallback: unmatched non-API, non-asset GETs return `index.html` | unchanged routes | provisional |
+| `.gitignore` | modify (F1) | Keep `web/` JSON config and `web/src/lib/` tracked despite `*.json` and `lib/` rules | ignore rules | provisional |
 | `web/src/api/` | create | Typed client, SSE hook, shared types for jobs, summaries and settings | `useJob`, `useJobEvents`, `api` | provisional |
 | `web/src/pages/` | create | NewJob, Job, History, Image, Demo | routes | provisional |
 | `web/src/components/results/` | create | Shared results view (player, track table, downloads) | `<ResultsView source>` | provisional |
@@ -250,14 +252,14 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### F1 — Frontend scaffold and serving
 
-- [ ] **Do:** Scaffold `web/` (Vite, React, TS, Tailwind v4 via `@tailwindcss/vite`, shadcn/ui, Router, TanStack Query, Vitest, RTL) with exact pinned versions, a `VITE_MODE` switch, and a dev proxy to `:8000`. FastAPI serves `web/dist` with SPA fallback.
+- [x] **Do:** Scaffold `web/` (Vite, React, TS, Tailwind v4 via `@tailwindcss/vite`, shadcn/ui, Router, TanStack Query, Vitest, RTL) with exact pinned versions, a `VITE_MODE` switch, and a dev proxy to `:8000`. FastAPI serves `web/dist` with SPA fallback.
 - **Consumes:** T4's static mount.
 - **Produces:** the app shell and layout, the route table (live: New job, Job, History, Image; demo: Demo only), `npm run dev|build|test`.
 - **Acceptance:** `npm run build` yields `dist/`; the server serves it at `/` and deep links (`/jobs/<id>`) load; the demo mode build routes only Demo; a placeholder test runs.
 - **Blocked by:** T4 (and the T8 contract for the types)
 - **Plan mode:** skip
-- **TDD suitable:** no (scaffolding and config; behavior arrives in F2+)
-- **TDD suitable reason:** Generated scaffold with no behavior.
+- **TDD suitable:** partial (test-first for the SPA deep-link fallback and the live/demo route tables; scaffold and styling are verified by build and browser)
+- **TDD suitable reason:** Deep-link fallback and mode routing are testable behavior; scaffold and styling are not.
 - **Verification:** `cd web && npm ci && npm run build && npm test`; open `http://localhost:8000/`.
 
 #### F2 — API client, types and SSE hook
@@ -435,3 +437,4 @@ Per subtask, obey **`TDD suitable`**: `yes` is strict test-driven-development; `
 | 2026-12-13 | T5 adds VideoEncoder.discard() for cancellation; T5 probes codecs at construction and adjusts FFmpeg flags (4:2:0, even size, faststart, no audio) | material (agreed) |
 | 2026-12-13 | T6 includes the agreed caught-up T7 cancellation cursor fix; no API or dependency change | equivalent (agreed) |
 | 2026-12-14 | T8 shares the queued job event log through worker claim so cancellation is observed; no API, wire format or dependency change | equivalent (agreed) |
+| 2026-12-16 | F1 is TDD partial (SPA fallback, mode routes); adds `server/app.py` SPA fallback and `.gitignore` exceptions to its files | material (agreed) |
