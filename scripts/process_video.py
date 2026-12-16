@@ -14,8 +14,6 @@ import argparse
 import sys
 import logging
 from pathlib import Path
-import json
-import csv
 from typing import Dict, List
 import time
 
@@ -27,6 +25,7 @@ sys.path.insert(0, str(project_root))
 
 from src.pipeline.utils import draw_tracks_on_frame
 from src.pipeline.alpr_pipeline import ALPRPipeline
+from src.pipeline import exports, frame_records
 from src.utils.video_io import VideoReader, VideoWriter
 
 
@@ -213,30 +212,16 @@ def process_video(args):
                 tracks = pipeline.process_frame(frame)
 
                 # Count statistics
-                active_tracks = [t for t in tracks.values() if t.is_active]
-                recognized_tracks = [t for t in active_tracks if t.text is not None]
+                active_tracks = frame_records.select_active_tracks(tracks)
+                recognized_count = frame_records.count_recognized(active_tracks)
 
                 plates_detected += len(active_tracks)
-                plates_recognized += len(recognized_tracks)
+                plates_recognized += recognized_count
 
                 # Collect results for this frame
-                frame_result = {
-                    "frame": frame_idx,
-                    "timestamp": frame_idx / reader.fps,
-                    "tracks": [],
-                }
-
-                for track in active_tracks:
-                    track_data = {
-                        "id": track.id,
-                        "text": track.text,
-                        "ocr_confidence": round(track.ocr_confidence, 3) if track.text else 0.0,
-                        "detection_confidence": round(track.detection_confidence, 3),
-                        "bbox": list(track.bbox),
-                        "age": track.age,
-                    }
-                    frame_result["tracks"].append(track_data)
-
+                frame_result = frame_records.build_frame_record(
+                    frame_idx, reader.fps, active_tracks
+                )
                 all_results.append(frame_result)
 
                 # Annotate and write frame if video output enabled
@@ -255,7 +240,7 @@ def process_video(args):
 
                 # Update progress bar with current stats
                 pbar.set_postfix(
-                    {"tracks": len(active_tracks), "recognized": len(recognized_tracks)}
+                    {"tracks": len(active_tracks), "recognized": recognized_count}
                 )
                 pbar.update(1)
 
@@ -273,25 +258,16 @@ def process_video(args):
 
     # Calculate statistics
     elapsed_time = time.time() - start_time
-    fps = frames_processed / elapsed_time if elapsed_time > 0 else 0
 
-    stats = {
-        "frames_processed": frames_processed,
-        "total_frames": reader.total_frames,
-        "sample_rate": args.sample_rate,
-        "elapsed_time": elapsed_time,
-        "fps": fps,
-        "plates_detected": plates_detected,
-        "plates_recognized": plates_recognized,
-        "unique_plates": len(
-            set(
-                track["text"]
-                for result in all_results
-                for track in result["tracks"]
-                if track["text"]
-            )
-        ),
-    }
+    stats = frame_records.build_statistics(
+        all_results,
+        frames_processed=frames_processed,
+        total_frames=reader.total_frames,
+        sample_rate=args.sample_rate,
+        elapsed_time=elapsed_time,
+        plates_detected=plates_detected,
+        plates_recognized=plates_recognized,
+    )
 
     # Export results
     if args.export_json:
@@ -320,22 +296,15 @@ def process_video(args):
 
 def export_json(results: List[Dict], output_path: str, stats: Dict):
     """
-    Export results to JSON file.
+    Export results to JSON file, logging rather than raising on failure.
 
     Args:
         results: List of frame results
         output_path: Path to output JSON file
         stats: Processing statistics
     """
-    output_data = {"statistics": stats, "frames": results}
-
     try:
-        output_file = Path(output_path)
-        output_file.parent.mkdir(parents=True, exist_ok=True)
-
-        with open(output_file, "w", encoding="utf-8") as f:
-            json.dump(output_data, f, indent=2, ensure_ascii=False)
-
+        exports.export_json(results, output_path, stats)
         logger.info(f"✓ Results exported to JSON: {output_path}")
     except Exception as e:
         logger.error(f"Failed to export JSON: {e}")
@@ -343,55 +312,14 @@ def export_json(results: List[Dict], output_path: str, stats: Dict):
 
 def export_csv(results: List[Dict], output_path: str):
     """
-    Export results to CSV file.
+    Export results to CSV file, logging rather than raising on failure.
 
     Args:
         results: List of frame results
         output_path: Path to output CSV file
     """
     try:
-        output_file = Path(output_path)
-        output_file.parent.mkdir(parents=True, exist_ok=True)
-
-        with open(output_file, "w", newline="", encoding="utf-8") as f:
-            writer = csv.writer(f)
-
-            # Write header
-            writer.writerow(
-                [
-                    "frame",
-                    "timestamp",
-                    "track_id",
-                    "text",
-                    "ocr_confidence",
-                    "detection_confidence",
-                    "x1",
-                    "y1",
-                    "x2",
-                    "y2",
-                    "age",
-                ]
-            )
-
-            # Write data
-            for frame_result in results:
-                for track in frame_result["tracks"]:
-                    writer.writerow(
-                        [
-                            frame_result["frame"],
-                            f"{frame_result['timestamp']:.2f}",
-                            track["id"],
-                            track["text"] or "",
-                            track["ocr_confidence"],
-                            track["detection_confidence"],
-                            track["bbox"][0],
-                            track["bbox"][1],
-                            track["bbox"][2],
-                            track["bbox"][3],
-                            track["age"],
-                        ]
-                    )
-
+        exports.export_csv(results, output_path)
         logger.info(f"✓ Results exported to CSV: {output_path}")
     except Exception as e:
         logger.error(f"Failed to export CSV: {e}")

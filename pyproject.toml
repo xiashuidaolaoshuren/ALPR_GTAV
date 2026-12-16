@@ -6,11 +6,12 @@ readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "ultralytics>=8.0.0",
+    "lap>=0.5.12",  # required by Ultralytics ByteTrack association
     "torch>=2.0.0",
     "torchvision>=0.15.0",
     "opencv-python>=4.8.0",
-    "paddlepaddle-gpu>=2.5.0",
-    "paddleocr>=2.7.0",
+    "paddlepaddle==3.2.2",  # CPU; Paddle 3.x GPU collides with torch's cuDNN 9 DLLs on Windows, 3.3 CPU breaks OCR
+    "paddleocr==3.8.0",  # code uses the PaddleOCR 3.x API
     "albumentations>=1.3.0",
     "pyyaml>=6.0",
     "pytest>=7.0.0",
@@ -19,7 +20,12 @@ dependencies = [
     "matplotlib>=3.7.0",
     "Pillow>=9.5.0",
     "label-studio>=1.8.0",
-    "streamlit>=1.28.0"
+    "streamlit>=1.28.0",
+    "fastapi==0.128.0",
+    "uvicorn==0.40.0",
+    "sse-starlette==2.2.1",
+    "python-multipart==0.0.21",
+    "httpx==0.28.1",  # FastAPI TestClient
 ]
 
 [build-system]
@@ -33,18 +39,9 @@ torch = [
 torchvision = [
     { index = "pytorch-cu126", marker = "sys_platform == 'win32'" },
 ]
-paddlepaddle-gpu = [
-    { index = "paddlepaddle-gpu-cu126", marker = "sys_platform == 'win32'" },
-]
-
 [[tool.uv.index]]
 name = "pytorch-cu126"
 url = "https://download.pytorch.org/whl/cu126"
-explicit = true
-
-[[tool.uv.index]]
-name = "paddlepaddle-gpu-cu126"
-url = "https://www.paddlepaddle.org.cn/packages/stable/cu126/"
 explicit = true
 
 [tool.uv]

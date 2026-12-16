@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ALPR · Local plate recognition</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem('alpr-theme'); } catch (e) {}
+      if (!t) t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      if (t === 'dark') document.documentElement.classList.add('dark');
+    })();
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#view">Skip to content</a>
+
+  <div class="app" id="app">
+    <aside class="sidebar" id="sidebar" aria-label="Primary"></aside>
+    <div class="main">
+      <header class="topbar" id="topbar"></header>
+      <main class="view" id="view" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <!-- Shared confirmation dialog -->
+  <dialog class="dialog" id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+    <div class="dialog-head">
+      <span class="dialog-icon" id="confirm-icon" aria-hidden="true"></span>
+      <div class="od-stack" style="--od-gap:4px">
+        <h2 class="dialog-title" id="confirm-title">Are you sure?</h2>
+        <div class="dialog-body" id="confirm-body"></div>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn btn-outline" id="confirm-cancel">Cancel</button>
+      <button type="button" class="btn btn-destructive" id="confirm-ok">Confirm</button>
+    </div>
+  </dialog>
+
+  <div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
+
+  <!-- Reviewer-only state switcher (not part of the product UI) -->
+  <div class="switcher" id="switcher">
+    <div class="switcher-panel" id="switcher-panel" role="region" aria-labelledby="switcher-title" hidden>
+      <div class="switcher-head">
+        <div class="od-stack" style="--od-gap:2px">
+          <p class="switcher-title" id="switcher-title">State switcher</p>
+          <p class="switcher-sub">Reviewer tool · not part of the app</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-icon btn-sm" data-action="switcher-close" aria-label="Close state switcher" id="sw-close"></button>
+      </div>
+      <div class="switcher-body">
+        <label class="sw-field"><span class="sw-label">Page</span>
+          <select class="select" id="sw-page" data-sw="page">
+            <option value="new">New job</option>
+            <option value="job">Job (live job)</option>
+            <option value="history">History</option>
+            <option value="image">Image</option>
+            <option value="demo">Demo build</option>
+          </select>
+        </label>
+        <label class="sw-field"><span class="sw-label">Live job state</span>
+          <select class="select" id="sw-job" data-sw="job">
+            <option value="queued">Queued (position 2)</option>
+            <option value="running">Running · processing</option>
+            <option value="finalizing">Finalizing video and exports</option>
+            <option value="done">Done · results</option>
+            <option value="empty">Done · no plates recognized</option>
+            <option value="novideo">Done with warning · no video</option>
+            <option value="ffmpeg">Done · FFmpeg missing</option>
+            <option value="failed">Failed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </label>
+        <label class="sw-field"><span class="sw-label">New job upload</span>
+          <select class="select" id="sw-upload" data-sw="upload">
+            <option value="none">No file selected</option>
+            <option value="valid">Valid video selected</option>
+            <option value="type">Error · unsupported type</option>
+            <option value="size">Error · too large</option>
+            <option value="unreadable">Error · unreadable file</option>
+            <option value="regex">Error · invalid regex</option>
+          </select>
+        </label>
+        <label class="sw-field"><span class="sw-label">Image page</span>
+          <select class="select" id="sw-image" data-sw="image">
+            <option value="idle">No image</option>
+            <option value="ready">Image selected</option>
+            <option value="result">Plates recognized</option>
+            <option value="empty">No plates found</option>
+            <option value="busy">Models busy</option>
+          </select>
+        </label>
+        <label class="sw-field"><span class="sw-label">Server devices</span>
+          <select class="select" id="sw-devices" data-sw="devices">
+            <option value="cuda">Detection CUDA · OCR CUDA</option>
+            <option value="cpu">Detection CUDA · OCR CPU (warning)</option>
+          </select>
+        </label>
+        <label class="sw-field"><span class="sw-label">Demo sample</span>
+          <select class="select" id="sw-sample" data-sw="sample">
+            <option value="clear">Clear day</option>
+            <option value="rainy">Rainy night</option>
+          </select>
+        </label>
+        <label class="sw-field"><span class="sw-label">Theme</span>
+          <select class="select" id="sw-theme" data-sw="theme">
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+        <label class="sw-check">
+          <input type="checkbox" id="sw-auto" data-sw="auto" checked>
+          <span>Auto-advance the simulated job</span>
+        </label>
+      </div>
+    </div>
+    <button type="button" class="switcher-btn" id="switcher-btn" data-action="switcher-toggle" aria-expanded="false" aria-controls="switcher-panel"></button>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

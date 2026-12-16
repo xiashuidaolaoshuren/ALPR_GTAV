@@ -13,7 +13,7 @@ import cv2
 logger = logging.getLogger(__name__)
 
 
-def load_ocr_model(config: dict) -> Any:
+def load_ocr_model(config: dict, *, return_device: bool = False) -> Any:
     """
     Load PaddleOCR model for license plate text recognition.
 
@@ -24,9 +24,12 @@ def load_ocr_model(config: dict) -> Any:
                - lang (str): Language model to use (default: 'en' for English)
                - show_log (bool): Display PaddleOCR logs (default: False)
                - use_rec (bool): Enable text recognition (default: True)
+        return_device: Return ``(model, device)`` with the device selected after
+            Paddle's CUDA capability check. Defaults to returning only the model.
 
     Returns:
         PaddleOCR: Loaded PaddleOCR model instance ready for inference.
+        tuple: ``(model, selected_device)`` when ``return_device`` is true.
 
     Raises:
         ImportError: If PaddleOCR is not installed.
@@ -102,6 +105,8 @@ def load_ocr_model(config: dict) -> Any:
         if not show_log:
             logger.info("Note: First-time usage may download model files (~200MB for English)")
 
+        if return_device:
+            return ocr_model, device
         return ocr_model
 
     except Exception as e:

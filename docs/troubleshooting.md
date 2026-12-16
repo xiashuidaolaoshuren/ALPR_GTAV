@@ -167,6 +167,28 @@ recognition:
 
 ---
 
+### Issue 3b: `WinError 127` Loading `cudnn_cnn64_9.dll` (PyTorch + PaddlePaddle-GPU on Windows)
+
+**Symptoms:**
+```
+OSError: [WinError 127] The specified procedure could not be found. Error loading "...\site-packages\paddle\..\nvidia\cudnn\bin\cudnn_cnn64_9.dll" or one of its dependencies.
+```
+
+**Diagnosis:**
+Both `torch` (`2.9.0+cu126`, cuDNN `9.10.2.21` in `torch\lib`) and `paddlepaddle-gpu` (`3.3.1` from Paddle's `cu126` index, pulling `nvidia-cudnn-cu12==9.5.1.17` in `nvidia\cudnn\bin`) bundle cuDNN 9 DLLs with the same filenames at different minor versions. Because the Windows loader deduplicates DLLs in a process by basename rather than full path, importing `torch` first loads `cudnn_ops64_9.dll` and `cudnn_graph64_9.dll` (`9.10.2.21`), causing `paddle`'s `cudnn_cnn64_9.dll` (`9.5.1.17`) to fail symbol resolution. Reversing the import order fails symmetrically on `torch\lib\cudnn_cnn64_9.dll`.
+
+**Solutions:**
+1. **Use CPU PaddlePaddle (current project default):**
+   ```powershell
+   pip uninstall paddlepaddle-gpu
+   pip install paddlepaddle==3.2.2
+   ```
+   (Avoid `3.3.x` CPU, which hits a oneDNN PIR error during OCR inference.)
+2. **Or align `nvidia-cudnn-cu12` to PyTorch's exact cuDNN version** (e.g. `nvidia-cudnn-cu12==9.10.2.21` for `torch 2.9.0+cu126`) if testing single-process GPU OCR.
+3. **Or isolate PyTorch and PaddlePaddle-GPU** in separate virtual environments / worker processes so they do not share a Windows DLL loader table.
+
+---
+
 ## Detection Problems
 
 ### Issue 4: No Plates Detected in Video

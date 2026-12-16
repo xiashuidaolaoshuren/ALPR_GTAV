@@ -12,7 +12,8 @@ ALPR_GTA5/
 ├── models/                 # Model weights storage
 ├── configs/                # Configuration files (YAML)
 ├── scripts/                # Componentized CLI tools (no wrappers)
-├── tests/                  # Test suite (unit and integration)
+├── server/                 # FastAPI backend for the web UI
+├── tests/                  # Test suite (unit, integration and server)
 ├── docs/                   # Project documentation
 ├── outputs/                # Processing results and logs
 ├── .venv/                  # Python virtual environment
@@ -330,18 +331,20 @@ enhanced_image = enhancer.enhance(image)
 - Result aggregation and output
 
 **Expected Files:**
-- `alpr_pipeline.py` - Main pipeline class
-- `video_processor.py` - Video processing utilities
-- `batch_processor.py` - Batch image processing
-- `result_handler.py` - Result formatting and export
+- `alpr_pipeline.py` - Main pipeline class and `process_frame`
+- `utils.py` - Frame drawing and track serialization utilities
+- `exports.py` - Shared detailed JSON and CSV source writers
+- `frame_records.py` - Shared detailed per-frame snapshots and statistics
 - `__init__.py` - Module initialization
 
 **Example Usage:**
 ```python
+import cv2
 from src.pipeline import ALPRPipeline
 
-pipeline = ALPRPipeline(config)
-results = pipeline.process_video(video_path)
+pipeline = ALPRPipeline("configs/pipeline_config.yaml")
+frame = cv2.imread("frame.jpg")
+tracks = pipeline.process_frame(frame)
 ```
 
 ### `src/utils/`
@@ -492,6 +495,21 @@ appropriate folder so the invocation path mirrors the workflow grouping.
 
 ---
 
+## Server (`server/`)
+
+FastAPI backend for the web UI, launched with `python -m server --device cpu|cuda`.
+
+**Key Responsibilities:**
+- `jobs/store.py` - Persist job metadata and folder layout
+- `jobs/runner.py` - Process one video job through the pipeline, encoder and shared exports
+- `jobs/manager.py` - FIFO single worker, cancellation, finalization and restart recovery
+- `events.py` - Per-job `events.ndjson` log, replay and SSE streaming
+- `encode.py` - Browser-aware video codec fallback and integrity checks
+- `routes/` - Health, settings, job, download and lifecycle endpoints
+- `app.py`, `models.py`, `settings_schema.py`, `results.py` - Shared model host, settings validation and summary outputs
+
+---
+
 ## Tests (`tests/`)
 
 Test suite following pytest conventions.
@@ -521,6 +539,14 @@ def test_config_loader():
 - `test_pipeline.py` - End-to-end pipeline tests
 - `test_detection_recognition.py` - Detection + OCR workflow
 - `test_video_processing.py` - Video processing tests
+
+### `tests/server/`
+**Purpose**: FastAPI and job-lifecycle tests using scripted pipelines and temporary job folders
+
+**Expected Test Files:**
+- `test_job_runner.py`, `test_job_manager.py`, `test_jobs_api.py` - Runner, queue/cancellation and REST/SSE behavior
+- `test_events.py`, `test_encode.py`, `test_results.py` - Event log, encoding fallback and best-reading summaries
+- `helpers.py` - Shared polling helper for server tests
 
 ### `tests/data/`
 **Purpose**: Test fixtures and sample data

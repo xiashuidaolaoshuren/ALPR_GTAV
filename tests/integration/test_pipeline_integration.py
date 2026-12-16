@@ -5,6 +5,8 @@ Tests the end-to-end pipeline integration with all modules:
 detection, tracking, preprocessing, and recognition.
 """
 
+import contextlib
+
 import pytest
 import numpy as np
 import cv2
@@ -191,13 +193,7 @@ class TestALPRPipelineIntegration:
 
     def test_track_expiry(self, tmp_path):
         """A track survives a short gap, returns, then expires after max_age misses."""
-        import yaml
-        from scripts.utils.validate_config import ConfigValidator
-
-        config = yaml.safe_load(Path("configs/pipeline_config.yaml").read_text(encoding="utf-8"))
-        config["tracking"]["max_age"] = 3
-        config_path = tmp_path / "pipeline.yaml"
-        config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+        config_path = _write_test_config(tmp_path, **{"tracking.max_age": 3})
 
         seen = {"ids": [1]}
 
@@ -223,13 +219,12 @@ class TestALPRPipelineIntegration:
 
                 return [Result(seen["ids"])]
 
-        with patch.object(ConfigValidator, "validate", return_value=True), \
-             patch("src.detection.model.load_detection_model", return_value=ScriptedModel()), \
-             patch("src.recognition.model.load_ocr_model", return_value=object()), \
-             patch("src.recognition.model.recognize_text", return_value=("12ABC345", 0.95)):
-            from src.pipeline.alpr_pipeline import ALPRPipeline
+        import src.pipeline.alpr_pipeline as alpr_module
 
-            pipeline = ALPRPipeline(str(config_path))
+        with patch.object(alpr_module, "load_detection_model", return_value=ScriptedModel()), \
+             patch.object(alpr_module, "load_ocr_model", return_value=object()), \
+             patch.object(alpr_module, "recognize_text", return_value=("12ABC345", 0.95)):
+            pipeline = alpr_module.ALPRPipeline(str(config_path))
             frame = np.zeros((120, 160, 3), dtype=np.uint8)
 
             pipeline.process_frame(frame)
@@ -254,6 +249,179 @@ class TestALPRPipelineIntegration:
             assert 1 in pipeline.tracks
             pipeline.process_frame(frame)
             assert 1 not in pipeline.tracks
+
+
+class _FakeDetections:
+    """Minimal stand-in for Ultralytics ``Boxes`` supporting BYTETracker's indexing."""
+
+    def __init__(self, xywh, conf, cls):
+        self.xywh = xywh
+        self.conf = conf
+        self.cls = cls
+
+    def __getitem__(self, idx):
+        return _FakeDetections(self.xywh[idx], self.conf[idx], self.cls[idx])
+
+    def __len__(self):
+        return len(self.conf)
+
+
+class _Scalar:
+    """Tensor-like scalar exposing ``.item()`` as the pipeline reads it."""
+
+    def __init__(self, value):
+        self._value = value
+
+    def item(self):
+        return self._value
+
+
+class _Array:
+    """Tensor-like array exposing ``.cpu().numpy()`` as the pipeline reads it."""
+
+    def __init__(self, array):
+        self._array = array
+
+    def cpu(self):
+        return self
+
+    def numpy(self):
+        return self._array
+
+
+class _ScriptedBoxes:
+    """Boxes container whose track IDs come from a real BYTETracker."""
+
+    def __init__(self, track_ids, xyxy):
+        self.id = list(track_ids) or None
+        self._track_ids = list(track_ids)
+        self._xyxy = xyxy
+
+    def __iter__(self):
+        for track_id in self._track_ids:
+            yield type(
+                "Box",
+                (),
+                {
+                    "id": _Scalar(track_id),
+                    "xyxy": [_Array(self._xyxy)],
+                    "conf": _Scalar(0.9),
+                },
+            )()
+
+
+class _ScriptedResult:
+    """Result object shaped like Ultralytics results for one frame."""
+
+    def __init__(self, track_ids, xyxy):
+        self.boxes = _ScriptedBoxes(track_ids, xyxy)
+
+
+class TrackerScriptedModel:
+    """Detection model exposing Ultralytics' tracker layout with a real BYTETracker.
+
+    Feeds a scripted detection through the library's own tracker so track IDs behave
+    exactly as they do with a real model, without loading weights.
+    """
+
+    def __init__(self, xywh):
+        from ultralytics.trackers.byte_tracker import BYTETracker
+        from ultralytics.utils import YAML, IterableSimpleNamespace
+        from ultralytics.utils.checks import check_yaml
+
+        cfg = IterableSimpleNamespace(**YAML.load(check_yaml("bytetrack.yaml")))
+        self.predictor = type("Predictor", (), {})()
+        self.predictor.trackers = [BYTETracker(args=cfg, frame_rate=30)]
+        self.xywh = np.asarray(xywh, dtype=float)
+
+    def move_to(self, xywh):
+        """Place the scripted detection at a new location (a new video)."""
+        self.xywh = np.asarray(xywh, dtype=float)
+
+    def track(self, source, **kwargs):
+        detections = _FakeDetections(
+            xywh=self.xywh.reshape(1, 4),
+            conf=np.array([0.9]),
+            cls=np.array([0.0]),
+        )
+        tracks = self.predictor.trackers[0].update(detections)
+        return [_ScriptedResult([int(track[4]) for track in tracks], self.xywh)]
+
+
+def _write_test_config(tmp_path, **overrides):
+    """Write a CPU config with an existing detector placeholder for weight-free tests."""
+    import yaml
+
+    config = yaml.safe_load(Path("configs/pipeline_config.yaml").read_text(encoding="utf-8"))
+    placeholder = tmp_path / "placeholder-detector.pt"
+    placeholder.write_bytes(b"placeholder")
+    config["detection"]["model_path"] = str(placeholder)
+    config["detection"]["device"] = "cpu"
+    config["recognition"]["use_gpu"] = False
+    for key, value in overrides.items():
+        section, field = key.split(".")
+        config[section][field] = value
+    config_path = tmp_path / "pipeline.yaml"
+    config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    return config_path
+
+
+@contextlib.contextmanager
+def _tracked_pipeline(model, tmp_path):
+    """Yield an ALPRPipeline with model loading and OCR patched out for the whole run."""
+    config_path = _write_test_config(tmp_path)
+
+    import src.pipeline.alpr_pipeline as alpr_module
+
+    with patch.object(alpr_module, "load_detection_model", return_value=model), \
+         patch.object(alpr_module, "load_ocr_model", return_value=object()), \
+         patch.object(alpr_module, "recognize_text", return_value=("12ABC345", 0.95)):
+        yield alpr_module.ALPRPipeline(str(config_path))
+
+
+class TestPipelineTrackerReset:
+    """Pipeline reset must clear Ultralytics' ByteTrack state, not just plate tracks."""
+
+    def test_reset_restarts_track_ids(self, tmp_path):
+        """After reset(), the next run starts again at ID 1 with a fresh frame count."""
+        model = TrackerScriptedModel([80, 50, 100, 60])
+        frame = np.zeros((480, 640, 3), dtype=np.uint8)
+
+        with _tracked_pipeline(model, tmp_path) as pipeline:
+            for _ in range(3):
+                pipeline.process_frame(frame)
+            assert set(pipeline.tracks) == {1}
+
+            pipeline.reset()
+            assert pipeline.frame_count == 0
+            assert pipeline.tracks == {}
+
+            model.move_to([400, 200, 100, 60])
+            pipeline.process_frame(frame)
+            assert set(pipeline.tracks) == {1}, "track IDs should restart after reset"
+
+    def test_reset_before_any_frame(self, tmp_path):
+        """Reset before the first tracked frame must not raise."""
+        model = TrackerScriptedModel([80, 50, 100, 60])
+        del model.predictor  # a real YOLO model has no predictor until its first call
+
+        with _tracked_pipeline(model, tmp_path) as pipeline:
+            pipeline.reset()
+
+            assert pipeline.frame_count == 0
+            assert pipeline.tracks == {}
+
+    def test_reset_raises_when_tracker_layout_changes(self, tmp_path):
+        """A missing tracker attribute fails loudly instead of leaving stale IDs."""
+        model = TrackerScriptedModel([80, 50, 100, 60])
+        frame = np.zeros((480, 640, 3), dtype=np.uint8)
+
+        with _tracked_pipeline(model, tmp_path) as pipeline:
+            pipeline.process_frame(frame)
+            del model.predictor.trackers  # simulate an Ultralytics internals change
+
+            with pytest.raises(RuntimeError, match="ByteTrack"):
+                pipeline.reset()
 
 
 class TestPipelineUtils:
