@@ -5,6 +5,7 @@ import json
 import threading
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any, Callable, Optional
 
 from sse_starlette.sse import ServerSentEvent
 from starlette.concurrency import run_in_threadpool
@@ -47,6 +48,9 @@ class EventLog:
 
         Returns:
             The new event id.
+
+        Raises:
+            RuntimeError: If the log is already sealed by a terminal event.
         """
         with self._lock:
             if self._sealed:
@@ -106,13 +110,18 @@ class EventLog:
 
         Returns:
             The new terminal event id.
+
+        Raises:
+            RuntimeError: If the log is not currently sealed.
         """
         with self._lock:
             if not self._sealed:
                 raise RuntimeError("Event log is not sealed")
             return self._replace_with_terminal(event_type, data)
 
-    def commit_cancellation(self, data: dict, commit=None) -> int:
+    def commit_cancellation(
+        self, data: dict, commit: Optional[Callable[[], Any]] = None
+    ) -> int:
         """Replace plate events with a cancellation terminal and run commit atomically.
 
         Readers stay behind the log lock until ``commit`` returns, so the
@@ -126,6 +135,9 @@ class EventLog:
 
         Returns:
             The terminal event id.
+
+        Raises:
+            RuntimeError: If the log is already sealed.
         """
         with self._lock:
             if self._sealed:

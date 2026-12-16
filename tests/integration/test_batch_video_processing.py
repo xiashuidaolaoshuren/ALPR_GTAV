@@ -333,6 +333,259 @@ class TestErrorHandling(unittest.TestCase):
             process_video(MockArgs())
 
 
+def _process_video_args(tmp_path, **overrides):
+    from types import SimpleNamespace
+
+    defaults = dict(
+        input=str(tmp_path / "in.mp4"),
+        output=None,
+        config="configs/pipeline_config.yaml",
+        sample_rate=5,
+        no_video=True,
+        export_json=str(tmp_path / "plates.json"),
+        export_csv=str(tmp_path / "plates.csv"),
+        show_track_id=True,
+        show_confidence=True,
+    )
+    defaults.update(overrides)
+    return SimpleNamespace(**defaults)
+
+
+def test_process_video_sampling_snapshots_and_stats(tmp_path):
+    """Detailed CLI records follow sampled indices, timing, rounding and mutation rules."""
+    from unittest.mock import MagicMock, patch
+
+    from src.tracking.tracker import PlateTrack
+
+    frames = [np.full((120, 160, 3), value, dtype=np.uint8) for value in (10, 20, 30)]
+    track_one = PlateTrack(1, (10, 20, 50, 60), 0.8044)
+    track_one.update_text("12ABC345", 0.8126)
+    track_one.age = 2
+    track_two = PlateTrack(2, (70, 30, 110, 70), 0.7777)
+    track_two.update_text(None, 0.99)
+    track_three = PlateTrack(3, (5, 5, 25, 25), 0.8)
+    track_three.update_text("99XYZ999", 0.5)
+    track_three.is_active = False
+
+    calls = [0]
+
+    def process_frame(frame):
+        calls[0] += 1
+        if calls[0] == 1:
+            return {1: track_one, 2: track_two, 3: track_three}
+        if calls[0] == 2:
+            track_one.update_text("12ABC346", 0.5004)
+            track_one.bbox = (11, 21, 51, 61)
+            track_one.age = 3
+            track_two.update_text("", 0.6606)
+            track_two.age = 1
+            return {1: track_one, 2: track_two}
+        track_one.is_active = False
+        track_two.is_active = False
+        return {1: track_one, 2: track_two}
+
+    pipeline = MagicMock()
+    pipeline.process_frame.side_effect = process_frame
+    reader = MagicMock()
+    reader.fps = 10.0
+    reader.width = 160
+    reader.height = 120
+    reader.total_frames = 20
+    reader.read_frames.return_value = [
+        (0, frames[0]),
+        (5, frames[1]),
+        (10, frames[2]),
+    ]
+    args = _process_video_args(tmp_path, sample_rate=5)
+
+    from scripts.process_video import process_video
+
+    with patch("scripts.process_video.ALPRPipeline", return_value=pipeline), \
+         patch("scripts.process_video.VideoReader", return_value=reader), \
+         patch(
+             "scripts.process_video.time",
+             MagicMock(time=MagicMock(side_effect=[100.0, 100.5])),
+         ):
+        stats = process_video(args)
+
+    reader.read_frames.assert_called_once_with(5)
+    reader.release.assert_called_once()
+    payload = json.loads((tmp_path / "plates.json").read_text(encoding="utf-8"))
+    assert payload["frames"] == [
+        {
+            "frame": 0,
+            "timestamp": 0.0,
+            "tracks": [
+                {
+                    "id": 1,
+                    "text": "12ABC345",
+                    "ocr_confidence": 0.813,
+                    "detection_confidence": 0.804,
+                    "bbox": [10, 20, 50, 60],
+                    "age": 2,
+                },
+                {
+                    "id": 2,
+                    "text": None,
+                    "ocr_confidence": 0.0,
+                    "detection_confidence": 0.778,
+                    "bbox": [70, 30, 110, 70],
+                    "age": 0,
+                },
+            ],
+        },
+        {
+            "frame": 5,
+            "timestamp": 0.5,
+            "tracks": [
+                {
+                    "id": 1,
+                    "text": "12ABC346",
+                    "ocr_confidence": 0.5,
+                    "detection_confidence": 0.804,
+                    "bbox": [11, 21, 51, 61],
+                    "age": 3,
+                },
+                {
+                    "id": 2,
+                    "text": "",
+                    "ocr_confidence": 0.0,
+                    "detection_confidence": 0.778,
+                    "bbox": [70, 30, 110, 70],
+                    "age": 1,
+                },
+            ],
+        },
+        {"frame": 10, "timestamp": 1.0, "tracks": []},
+    ]
+    assert list(payload["frames"][0]["tracks"][0]) == [
+        "id",
+        "text",
+        "ocr_confidence",
+        "detection_confidence",
+        "bbox",
+        "age",
+    ]
+    assert list(payload["statistics"]) == [
+        "frames_processed",
+        "total_frames",
+        "sample_rate",
+        "elapsed_time",
+        "fps",
+        "plates_detected",
+        "plates_recognized",
+        "unique_plates",
+    ]
+    assert stats["frames_processed"] == 3
+    assert stats["total_frames"] == 20
+    assert stats["sample_rate"] == 5
+    assert stats["elapsed_time"] == 0.5
+    assert stats["fps"] == 6.0
+    assert stats["plates_detected"] == 4
+    assert stats["plates_recognized"] == 3
+    assert stats["unique_plates"] == 2
+    assert stats == payload["statistics"]
+    assert (tmp_path / "plates.csv").read_bytes().decode("utf-8") == (
+        "frame,timestamp,track_id,text,ocr_confidence,detection_confidence,"
+        "x1,y1,x2,y2,age\r\n"
+        "0,0.00,1,12ABC345,0.813,0.804,10,20,50,60,2\r\n"
+        "0,0.00,2,,0.0,0.778,70,30,110,70,0\r\n"
+        "5,0.50,1,12ABC346,0.5,0.804,11,21,51,61,3\r\n"
+        "5,0.50,2,,0.0,0.778,70,30,110,70,1\r\n"
+    )
+
+
+def test_process_video_interrupted_writer_keeps_recorded_row(tmp_path):
+    """KeyboardInterrupt during writing exports the current row without counting it processed."""
+    from unittest.mock import MagicMock, patch
+
+    from src.tracking.tracker import PlateTrack
+
+    frames = [np.full((120, 160, 3), value, dtype=np.uint8) for value in (10, 20)]
+    track = PlateTrack(1, (10, 20, 50, 60), 0.8)
+    track.update_text("12ABC345", 0.9)
+    second_track = PlateTrack(1, (12, 22, 52, 62), 0.8)
+    second_track.update_text("99XYZ999", 0.7)
+
+    pipeline = MagicMock()
+    pipeline.process_frame.side_effect = [{1: track}, {1: second_track}]
+    reader = MagicMock()
+    reader.fps = 10.0
+    reader.width = 160
+    reader.height = 120
+    reader.total_frames = 2
+    reader.read_frames.return_value = [(0, frames[0]), (1, frames[1])]
+    writer = MagicMock()
+    writer.write_frame.side_effect = [None, KeyboardInterrupt()]
+    args = _process_video_args(
+        tmp_path,
+        output=str(tmp_path / "out.mp4"),
+        sample_rate=1,
+        no_video=False,
+    )
+
+    from scripts.process_video import process_video
+
+    with patch("scripts.process_video.ALPRPipeline", return_value=pipeline), \
+         patch("scripts.process_video.VideoReader", return_value=reader), \
+         patch("scripts.process_video.VideoWriter", return_value=writer) as writer_cls, \
+         patch(
+             "scripts.process_video.time",
+             MagicMock(time=MagicMock(side_effect=[100.0, 100.5])),
+         ):
+        stats = process_video(args)
+
+    writer_cls.assert_called_once_with(str(tmp_path / "out.mp4"), 10.0, 160, 120)
+    assert writer.write_frame.call_count == 2
+    reader.release.assert_called_once()
+    writer.release.assert_called_once()
+    assert stats["frames_processed"] == 1
+    assert stats["total_frames"] == 2
+    assert stats["sample_rate"] == 1
+    assert stats["plates_detected"] == 2
+    assert stats["plates_recognized"] == 2
+    assert stats["unique_plates"] == 2
+    assert stats["elapsed_time"] == 0.5
+    assert stats["fps"] == 2.0
+    payload = json.loads((tmp_path / "plates.json").read_text(encoding="utf-8"))
+    assert payload["frames"] == [
+        {
+            "frame": 0,
+            "timestamp": 0.0,
+            "tracks": [
+                {
+                    "id": 1,
+                    "text": "12ABC345",
+                    "ocr_confidence": 0.9,
+                    "detection_confidence": 0.8,
+                    "bbox": [10, 20, 50, 60],
+                    "age": 0,
+                }
+            ],
+        },
+        {
+            "frame": 1,
+            "timestamp": 0.1,
+            "tracks": [
+                {
+                    "id": 1,
+                    "text": "99XYZ999",
+                    "ocr_confidence": 0.7,
+                    "detection_confidence": 0.8,
+                    "bbox": [12, 22, 52, 62],
+                    "age": 0,
+                }
+            ],
+        },
+    ]
+    assert (tmp_path / "plates.csv").read_bytes().decode("utf-8") == (
+        "frame,timestamp,track_id,text,ocr_confidence,detection_confidence,"
+        "x1,y1,x2,y2,age\r\n"
+        "0,0.00,1,12ABC345,0.9,0.8,10,20,50,60,0\r\n"
+        "1,0.10,1,99XYZ999,0.7,0.8,12,22,52,62,0\r\n"
+    )
+
+
 def run_tests():
     """Run all tests and return results."""
     # Create test suite

@@ -4,7 +4,6 @@ import asyncio
 import copy
 import json
 import threading
-import time
 from pathlib import Path
 
 import numpy as np
@@ -15,6 +14,7 @@ from server.events import EventLog
 from server.jobs.manager import JobManager
 from server.jobs.store import JobConflict, JobStore
 from src.tracking.tracker import PlateTrack
+from tests.server.helpers import wait_until
 
 
 class ManagedPipeline:
@@ -105,15 +105,6 @@ def _track(track_id, text, confidence):
     return track
 
 
-def _wait_until(predicate, timeout=5):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return
-        time.sleep(0.005)
-    raise AssertionError("condition not reached")
-
-
 def test_manager_fifo(tmp_path):
     """Two jobs run one at a time in submission order and publish after their files exist."""
     store = JobStore(tmp_path / "jobs")
@@ -148,13 +139,13 @@ def test_manager_fifo(tmp_path):
         assert pipeline.order == [("first", 1)]
         permit.set()
 
-        _wait_until(lambda: finalizing.is_set())
+        wait_until(lambda: finalizing.is_set())
         running = manager.get(second.id)
         assert (running.status, running.phase) == ("running", "finalizing")
         assert manager.get(first.id).status == "done"
         finish.set()
 
-        _wait_until(lambda: manager.get(second.id).status == "done")
+        wait_until(lambda: manager.get(second.id).status == "done")
         assert pipeline.order == [
             ("first", 1),
             ("first", 2),
@@ -207,7 +198,7 @@ def test_manager_failure(tmp_path):
         encoder_boom = manager.submit(source, {})
         ok = manager.submit(source, {})
 
-        _wait_until(lambda: manager.get(ok.id).status == "done")
+        wait_until(lambda: manager.get(ok.id).status == "done")
 
         for failed_id, message in (
             (boom.id, "detector exploded"),
@@ -221,7 +212,9 @@ def test_manager_failure(tmp_path):
             assert not (failed_dir / "input.mp4").exists()
             assert not (failed_dir / "summary.json").exists()
             assert not (failed_dir / "plates.json").exists()
-            last = manager.events(failed_id).replay(0)[-1]
+            records = manager.events(failed_id).replay(0)
+            assert records
+            last = records[-1]
             assert last["type"] == "error"
             assert last["data"] == {"status": "failed", "message": message}
         assert manager.get(ok.id).summary[0]["text"] == "77ABC777"
@@ -330,7 +323,7 @@ def test_export_failure_reports_error_not_done(tmp_path):
     try:
         failing = manager.submit(source, {})
         following = manager.submit(source, {})
-        _wait_until(lambda: manager.get(following.id).status == "done")
+        wait_until(lambda: manager.get(following.id).status == "done")
 
         job = manager.get(failing.id)
         assert job.status == "failed"
@@ -434,7 +427,7 @@ def test_recovery_input(tmp_path):
     )
     manager.start()
     try:
-        _wait_until(lambda: manager.get(good.id).status == "done")
+        wait_until(lambda: manager.get(good.id).status == "done")
 
         assert manager.get(missing.id).status == "failed"
         assert manager.get(missing.id).error == "Input file is missing."
@@ -478,7 +471,7 @@ def test_recovery_order(tmp_path):
     )
     manager.start()
     try:
-        _wait_until(lambda: manager.get(created_first.id).status == "done")
+        wait_until(lambda: manager.get(created_first.id).status == "done")
 
         recovered = manager.get(interrupted.id)
         interrupted_dir = store.root / interrupted.id
@@ -487,7 +480,9 @@ def test_recovery_order(tmp_path):
         assert recovered.error == "Server restarted while this job was running."
         assert recovered.progress["phase"] == "finalizing"
         assert not (interrupted_dir / "input.mp4").exists()
-        last = manager.events(interrupted.id).replay(0)[-1]
+        records = manager.events(interrupted.id).replay(0)
+        assert records
+        last = records[-1]
         assert last["type"] == "error"
         assert last["data"]["message"] == "Server restarted while this job was running."
 
@@ -563,7 +558,7 @@ def test_worker_survives_locked_artifact(tmp_path):
         locked = manager.submit(source, {})
         following = manager.submit(source, {})
 
-        _wait_until(lambda: manager.get(following.id).status == "done")
+        wait_until(lambda: manager.get(following.id).status == "done")
 
         failed = manager.get(locked.id)
         assert failed.status == "failed"
@@ -666,11 +661,11 @@ def test_recovery_removes_staged_videos_after_cancel_and_failure(tmp_path):
         assert started.wait(timeout=5)
         manager.cancel(slow.id)
         permit.set()
-        _wait_until(lambda: manager.get(slow.id).status == "cancelled")
+        wait_until(lambda: manager.get(slow.id).status == "cancelled")
         slow_dir = store.root / slow.id
         assert not list(slow_dir.glob("annotated*"))
         after = manager.submit(source, {})
-        _wait_until(lambda: manager.get(after.id).status == "done")
+        wait_until(lambda: manager.get(after.id).status == "done")
     finally:
         permit.set()
         manager.close()
@@ -719,7 +714,7 @@ def test_cancel_cutoff(tmp_path):
 
         manager.cancel(last.id)
         permit.set()
-        _wait_until(lambda: manager.get(last.id).status == "cancelled")
+        wait_until(lambda: manager.get(last.id).status == "cancelled")
         assert pipeline.order == [("last", 1), ("last", 2)]
         records = manager.events(last.id).replay(0)
         assert [record["type"] for record in records] == ["progress", "progress", "done"]
@@ -730,7 +725,7 @@ def test_cancel_cutoff(tmp_path):
         with pytest.raises(JobConflict):
             manager.cancel(final.id)
         release_final.set()
-        _wait_until(lambda: manager.get(final.id).status == "done")
+        wait_until(lambda: manager.get(final.id).status == "done")
 
         with pytest.raises(JobConflict):
             manager.cancel(last.id)
@@ -769,14 +764,19 @@ def test_cancel_wins_over_error(tmp_path):
 
         manager.cancel(job.id)
         permit.set()
-        _wait_until(lambda: manager.get(job.id).status == "cancelled")
-        _wait_until(
-            lambda: manager.events(job.id).replay(0)[-1]["type"] == "done"
+        wait_until(lambda: manager.get(job.id).status == "cancelled")
+        wait_until(
+            lambda: any(
+                record["type"] == "done"
+                for record in manager.events(job.id).replay(0)
+            )
         )
 
         cancelled = manager.get(job.id)
         assert cancelled.error is None
-        assert manager.events(job.id).replay(0)[-1]["data"] == {"status": "cancelled"}
+        records = manager.events(job.id).replay(0)
+        assert records
+        assert records[-1]["data"] == {"status": "cancelled"}
     finally:
         permit.set()
         manager.close()
@@ -831,7 +831,7 @@ def test_cancel_publication_waits_for_log_rewrite(tmp_path, monkeypatch):
         assert "55ABC555" in raw
 
         allow.set()
-        _wait_until(lambda: manager.get(job.id).status == "cancelled")
+        wait_until(lambda: manager.get(job.id).status == "cancelled")
 
         records = manager.events(job.id).replay(0)
         assert [record["type"] for record in records] == ["progress", "done"]
@@ -872,7 +872,7 @@ def test_cancel_running(tmp_path):
 
         manager.cancel(slow.id)
         permit.set()
-        _wait_until(lambda: manager.get(slow.id).status == "cancelled")
+        wait_until(lambda: manager.get(slow.id).status == "cancelled")
 
         cancelled = manager.get(slow.id)
         slow_dir = store.root / slow.id
@@ -888,7 +888,7 @@ def test_cancel_running(tmp_path):
         assert "55ABC555" not in (slow_dir / "events.ndjson").read_text(encoding="utf-8")
 
         after = manager.submit(source, {})
-        _wait_until(lambda: manager.get(after.id).status == "done")
+        wait_until(lambda: manager.get(after.id).status == "done")
         assert manager.get(after.id).summary[0]["text"] == "66ABC666"
     finally:
         permit.set()
@@ -937,7 +937,7 @@ def test_cancel_queued(tmp_path):
             manager.cancel(waiting.id)
 
         permit.set()
-        _wait_until(lambda: manager.get(running.id).status == "done")
+        wait_until(lambda: manager.get(running.id).status == "done")
         assert pipeline.order == [("running", 1), ("running", 2)]
         assert len(pipeline.scripts) == 1
     finally:

@@ -1,35 +1,52 @@
 """FastAPI application factory for the ALPR server."""
 
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import TYPE_CHECKING, Optional
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from server.jobs.manager import JobManager
+from server.jobs.runner import EncoderFactory, ReaderFactory
 from server.jobs.store import JobStore
 from server.routes import downloads, health, jobs, settings
 from server.settings_schema import describe_settings
+
+if TYPE_CHECKING:
+    from server.models import ModelHost
 
 WEB_DIST_DIR = Path(__file__).resolve().parents[1] / "web" / "dist"
 JOBS_ROOT = Path(__file__).resolve().parents[1] / "outputs" / "jobs"
 
 
 def create_app(
-    host=None,
+    host: Optional["ModelHost"] = None,
     *,
     device: str = "cuda",
-    jobs_root: Path | None = None,
-    reader_factory=None,
-    encoder_factory=None,
+    jobs_root: Optional[Path] = None,
+    reader_factory: Optional[ReaderFactory] = None,
+    encoder_factory: Optional[EncoderFactory] = None,
 ) -> FastAPI:
-    """Create the app with an injected host or one loaded model host."""
+    """Create the app with an injected host or one loaded model host.
+
+    Args:
+        host: Preloaded model host, or ``None`` to load one on startup.
+        device: Requested inference device when loading models.
+        jobs_root: Directory for job folders; defaults to ``outputs/jobs``.
+        reader_factory: Builds a video reader for a server-owned input.
+        encoder_factory: Builds an annotated-video encoder.
+
+    Returns:
+        The configured FastAPI application.
+    """
 
     root = JOBS_ROOT if jobs_root is None else Path(jobs_root)
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI):
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if host is not None:
             active_host = host
         else:

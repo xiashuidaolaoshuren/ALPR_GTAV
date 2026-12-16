@@ -4,6 +4,7 @@ import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Callable, Optional
 
 import cv2
 import numpy as np
@@ -14,7 +15,7 @@ BROWSER_WARNING = "Video may not play in browsers; download it to view."
 
 def probe_browser_codec(
     candidates: tuple[str, ...], fps: float, size: tuple[int, int], workdir: Path,
-) -> str | None:
+) -> Optional[str]:
     """Probe candidates by writing and decoding a frame and checking its codec tag."""
     for codec in candidates:
         path = None
@@ -99,15 +100,24 @@ def convert_to_h264(src: str | Path, dst: str | Path) -> bool:
 class EncodeResult:
     """Result of finalizing an annotated video."""
 
-    path: Path | None
+    path: Optional[Path]
     warnings: list[str]
 
 
 class VideoEncoder:
     """Write annotated video frames."""
 
-    def __init__(self, path: str | Path, fps: float, width: int, height: int, *,
-                 probe=probe_browser_codec, ffmpeg=None, convert=convert_to_h264) -> None:
+    def __init__(
+        self,
+        path: str | Path,
+        fps: float,
+        width: int,
+        height: int,
+        *,
+        probe: Callable[..., Optional[str]] = probe_browser_codec,
+        ffmpeg: Optional[Callable[[], bool]] = None,
+        convert: Callable[[Path, Path], bool] = convert_to_h264,
+    ) -> None:
         """Open an encoder for one output video.
 
         Args:
@@ -118,6 +128,9 @@ class VideoEncoder:
             probe: Codec probe. Tests can inject a result instead of probing.
             ffmpeg: Availability check. The real check is used when this is omitted.
             convert: H.264 conversion used when no browser codec is available.
+
+        Raises:
+            FileNotFoundError: If the output directory does not exist.
         """
         self.path = Path(path)
         if not self.path.parent.is_dir():
@@ -131,7 +144,7 @@ class VideoEncoder:
             codec = "mp4v"
         writer_path = self.staging_path if self.staged else self.path
 
-        def open_writer(target, tag):
+        def open_writer(target: Path, tag: str) -> Any:
             try:
                 writer = cv2.VideoWriter(str(target), cv2.VideoWriter_fourcc(*tag),
                                          fps, (width, height))
@@ -149,7 +162,7 @@ class VideoEncoder:
             self.writer = open_writer(self.staging_path, "XVID")
         self.failed = self.writer is None
         self.frames = 0
-        self.result = None
+        self.result: Optional[EncodeResult] = None
 
     def discard(self) -> None:
         """Release and remove incomplete encoder output."""
@@ -161,7 +174,7 @@ class VideoEncoder:
         self.staging_path.unlink(missing_ok=True)
         self.result = EncodeResult(None, ["Video was discarded."])
 
-    def write(self, frame) -> None:
+    def write(self, frame: np.ndarray) -> None:
         """Write one frame."""
         if not self.failed and self.result is None:
             try:

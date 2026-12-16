@@ -193,13 +193,7 @@ class TestALPRPipelineIntegration:
 
     def test_track_expiry(self, tmp_path):
         """A track survives a short gap, returns, then expires after max_age misses."""
-        import yaml
-        from scripts.utils.validate_config import ConfigValidator
-
-        config = yaml.safe_load(Path("configs/pipeline_config.yaml").read_text(encoding="utf-8"))
-        config["tracking"]["max_age"] = 3
-        config_path = tmp_path / "pipeline.yaml"
-        config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+        config_path = _write_test_config(tmp_path, **{"tracking.max_age": 3})
 
         seen = {"ids": [1]}
 
@@ -227,8 +221,7 @@ class TestALPRPipelineIntegration:
 
         import src.pipeline.alpr_pipeline as alpr_module
 
-        with patch.object(ConfigValidator, "validate", return_value=True), \
-             patch.object(alpr_module, "load_detection_model", return_value=ScriptedModel()), \
+        with patch.object(alpr_module, "load_detection_model", return_value=ScriptedModel()), \
              patch.object(alpr_module, "load_ocr_model", return_value=object()), \
              patch.object(alpr_module, "recognize_text", return_value=("12ABC345", 0.95)):
             pipeline = alpr_module.ALPRPipeline(str(config_path))
@@ -355,20 +348,32 @@ class TrackerScriptedModel:
         return [_ScriptedResult([int(track[4]) for track in tracks], self.xywh)]
 
 
+def _write_test_config(tmp_path, **overrides):
+    """Write a CPU config with an existing detector placeholder for weight-free tests."""
+    import yaml
+
+    config = yaml.safe_load(Path("configs/pipeline_config.yaml").read_text(encoding="utf-8"))
+    placeholder = tmp_path / "placeholder-detector.pt"
+    placeholder.write_bytes(b"placeholder")
+    config["detection"]["model_path"] = str(placeholder)
+    config["detection"]["device"] = "cpu"
+    config["recognition"]["use_gpu"] = False
+    for key, value in overrides.items():
+        section, field = key.split(".")
+        config[section][field] = value
+    config_path = tmp_path / "pipeline.yaml"
+    config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    return config_path
+
+
 @contextlib.contextmanager
 def _tracked_pipeline(model, tmp_path):
     """Yield an ALPRPipeline with model loading and OCR patched out for the whole run."""
-    import yaml
-    from scripts.utils.validate_config import ConfigValidator
-
-    config = yaml.safe_load(Path("configs/pipeline_config.yaml").read_text(encoding="utf-8"))
-    config_path = tmp_path / "pipeline.yaml"
-    config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    config_path = _write_test_config(tmp_path)
 
     import src.pipeline.alpr_pipeline as alpr_module
 
-    with patch.object(ConfigValidator, "validate", return_value=True), \
-         patch.object(alpr_module, "load_detection_model", return_value=model), \
+    with patch.object(alpr_module, "load_detection_model", return_value=model), \
          patch.object(alpr_module, "load_ocr_model", return_value=object()), \
          patch.object(alpr_module, "recognize_text", return_value=("12ABC345", 0.95)):
         yield alpr_module.ALPRPipeline(str(config_path))

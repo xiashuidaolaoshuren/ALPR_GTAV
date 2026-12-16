@@ -8,7 +8,7 @@ on video frames.
 
 import logging
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Optional
 import numpy as np
 import yaml
 
@@ -50,7 +50,7 @@ class ALPRPipeline:
         ...         print(f"Track {track_id}: {track.text} ({track.ocr_confidence:.2f})")
     """
 
-    def __init__(self, config_path: str, *, device_override: str | None = None):
+    def __init__(self, config_path: str, *, device_override: Optional[str] = None):
         """
         Initialize ALPR pipeline with configuration.
 

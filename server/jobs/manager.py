@@ -3,12 +3,18 @@
 import json
 import logging
 import threading
+import uuid
 from collections import deque
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Dict, Optional, Union
 
 from server.events import EventLog
-from server.jobs.runner import JobCancelled, run_job
+from server.jobs.runner import EncoderFactory, JobCancelled, ReaderFactory, run_job
 from server.jobs.store import ACTIVE_STATUSES, Job, JobConflict, JobStore
 from server.settings_schema import apply_settings
+
+if TYPE_CHECKING:
+    from server.models import ModelHost
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +33,7 @@ PARTIAL_ARTIFACTS = (
 )
 
 
-def _unlink_artifact(path) -> None:
+def _unlink_artifact(path: Path) -> None:
     """Remove one server-owned file, leaving the job's terminal state reachable."""
     try:
         path.unlink(missing_ok=True)
@@ -35,27 +41,27 @@ def _unlink_artifact(path) -> None:
         logger.exception("Could not remove job artifact %s", path)
 
 
-def _remove_partials(job_dir) -> None:
+def _remove_partials(job_dir: Path) -> None:
     """Delete incomplete job outputs; completed downloads are not listed here."""
     for name in PARTIAL_ARTIFACTS:
         _unlink_artifact(job_dir / name)
 
 
-def _default_reader(path):
+def _default_reader(path: Path) -> Any:
     """Open a real video reader for a server-owned input."""
     from src.utils.video_io import VideoReader
 
     return VideoReader(path)
 
 
-def _default_encoder(path, fps, width, height):
+def _default_encoder(path: Path, fps: float, width: int, height: int) -> Any:
     """Open a real annotated-video encoder."""
     from server.encode import VideoEncoder
 
     return VideoEncoder(path, fps, width, height)
 
 
-def _remove_input(job: Job, job_dir) -> None:
+def _remove_input(job: Job, job_dir: Path) -> None:
     """Delete the server-owned input copy once a job ends."""
     _unlink_artifact(job_dir / f"input{job.input_suffix}")
 
@@ -63,7 +69,14 @@ def _remove_input(job: Job, job_dir) -> None:
 class JobManager:
     """Runs submitted jobs one at a time in submission order."""
 
-    def __init__(self, host, store: JobStore, *, reader_factory=None, encoder_factory=None):
+    def __init__(
+        self,
+        host: "ModelHost",
+        store: JobStore,
+        *,
+        reader_factory: Optional[ReaderFactory] = None,
+        encoder_factory: Optional[EncoderFactory] = None,
+    ) -> None:
         """Create a manager around shared models and persistent job folders.
 
         Args:
@@ -155,7 +168,35 @@ class JobManager:
             worker = self._worker
         worker.join()
 
-    def submit(self, file, settings=None, *, source_filename=None) -> Job:
+    def validate_settings(self, settings: Optional[Dict[str, Any]]) -> None:
+        """Validate per-job overrides without changing the base configuration.
+
+        Args:
+            settings: Flat setting overrides; ``None`` validates as empty.
+
+        Raises:
+            ValueError: If a setting is unknown or out of range.
+        """
+        apply_settings(self.host.base_config, settings or {})
+
+    def staging_path(self, suffix: str) -> Path:
+        """Return a new temporary upload path in the store root.
+
+        Args:
+            suffix: Validated lowercase video suffix, including the dot.
+
+        Returns:
+            A server-owned staging path; the caller must remove it when done.
+        """
+        return self.store.root / f".upload-{uuid.uuid4().hex}{suffix}"
+
+    def submit(
+        self,
+        file: Union[str, Path],
+        settings: Optional[Dict[str, Any]] = None,
+        *,
+        source_filename: Optional[str] = None,
+    ) -> Job:
         """Validate settings, copy the input, and queue the job.
 
         Args:
@@ -166,7 +207,7 @@ class JobManager:
         Returns:
             The queued job.
         """
-        apply_settings(self.host.base_config, settings or {})
+        self.validate_settings(settings)
         job = self.store.stage(file, settings, source_filename=source_filename)
         with self._condition:
             if self._closing:
@@ -202,16 +243,20 @@ class JobManager:
         return self.store.list()
 
     def cancel(self, job_id: str) -> Job:
-        """Cancel a queued job before it starts.
+        """Cancel a queued job or request cancellation of a processing job.
+
+        A processing job stops at its next frame boundary; finalizing and
+        terminal jobs reject cancellation.
 
         Args:
             job_id: Canonical job UUID.
 
         Returns:
-            The cancelled job snapshot.
+            The cancelled queued job snapshot, or the live snapshot after
+            requesting cancellation of a processing job.
 
         Raises:
-            JobConflict: The job is already running or finished.
+            JobConflict: The job is finalizing or already finished.
             KeyError: The job does not exist.
         """
         with self._condition:
@@ -237,7 +282,7 @@ class JobManager:
         return job
 
     def delete(self, job_id: str) -> None:
-        """Delete a finished job folder.
+        """Delete a terminal job folder.
 
         Raises:
             JobConflict: The job is queued, running, or finishing.
@@ -315,6 +360,12 @@ class JobManager:
                 events.append("progress", {**job.progress, "phase": "finalizing"})
             return True
 
+    def _retire_locked(self, job_id: str) -> None:
+        """Clear active job state after a terminal commit; caller holds the condition."""
+        if self._current is not None and self._current.id == job_id:
+            self._current = None
+        self._logs.pop(job_id, None)
+
     def _finish_cancelled(self, job: Job, events: EventLog) -> None:
         """Commit a cancelled job, keeping status and progress only."""
         job_dir = self.store.root / job.id
@@ -330,9 +381,7 @@ class JobManager:
                 commit=lambda: self.store.save(cancelled),
             )
             self._cancel_requested.discard(job.id)
-            if self._current is not None and self._current.id == job.id:
-                self._current = None
-            self._logs.pop(job.id, None)
+            self._retire_locked(job.id)
 
     def _finish_done(self, job: Job, events: EventLog) -> None:
         """Commit a successful job after its artifacts are complete."""
@@ -343,9 +392,7 @@ class JobManager:
         _remove_input(job, job_dir)
         events.append("done", {"status": "done"})
         with self._condition:
-            if self._current is not None and self._current.id == job.id:
-                self._current = None
-            self._logs.pop(job.id, None)
+            self._retire_locked(job.id)
 
     def _finish_failed(self, job: Job, events: EventLog, message: str) -> None:
         """Commit a failed job with its message and remove partial artifacts."""
@@ -358,6 +405,4 @@ class JobManager:
         _remove_partials(job_dir)
         events.append("error", {"status": "failed", "message": message})
         with self._condition:
-            if self._current is not None and self._current.id == job.id:
-                self._current = None
-            self._logs.pop(job.id, None)
+            self._retire_locked(job.id)

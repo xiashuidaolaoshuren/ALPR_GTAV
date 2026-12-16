@@ -39,7 +39,8 @@ class ModelHost:
         base_config: Dict[str, Any],
         lock: Optional[threading.Lock] = None,
         ffmpeg: bool = False,
-    ):
+    ) -> None:
+        """Store the shared pipeline, image detector, config and inference lock."""
         self.pipeline = pipeline
         self.image_detector = image_detector
         self.requested_device = requested_device
@@ -89,7 +90,19 @@ class ModelHost:
     def load(
         cls, device: str, config_path: str | Path = DEFAULT_CONFIG_PATH
     ) -> "ModelHost":
-        """Load the pipeline, a separate image detector and shared OCR once."""
+        """Load the pipeline, a separate image detector and shared OCR once.
+
+        Args:
+            device: Requested inference device, ``cpu`` or ``cuda``.
+            config_path: Pipeline YAML configuration path.
+
+        Returns:
+            A host whose devices were verified by ``report_devices``.
+
+        Raises:
+            ValueError: If ``device`` is not ``cpu`` or ``cuda``.
+            RuntimeError: If model loading or device verification fails.
+        """
         if device not in {"cpu", "cuda"}:
             raise ValueError(f"Device must be 'cpu' or 'cuda', got {device!r}")
         pipeline = ALPRPipeline(str(config_path), device_override=device)

@@ -4,14 +4,23 @@ import logging
 import time
 from dataclasses import asdict
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, Callable, Optional
 
+from server.events import EventLog
 from server.jobs.store import Job
 from server.results import BestReadings
 from server.settings_schema import apply_settings
+from src.pipeline import frame_records
 from src.pipeline.exports import export_csv, export_json
 from src.pipeline.utils import draw_tracks_on_frame
 
+if TYPE_CHECKING:
+    from server.models import ModelHost
+
 logger = logging.getLogger(__name__)
+
+ReaderFactory = Callable[[Path], Any]
+EncoderFactory = Callable[[Path, float, int, int], Any]
 
 
 class JobCancelled(Exception):
@@ -21,13 +30,13 @@ class JobCancelled(Exception):
 def run_job(
     job: Job,
     job_dir: Path,
-    host,
-    events,
+    host: "ModelHost",
+    events: EventLog,
     *,
-    reader_factory,
-    encoder_factory,
-    should_cancel=None,
-    begin_finalizing=None,
+    reader_factory: ReaderFactory,
+    encoder_factory: EncoderFactory,
+    should_cancel: Optional[Callable[[], bool]] = None,
+    begin_finalizing: Optional[Callable[[], bool]] = None,
 ) -> None:
     """Process one job with an isolated pipeline configuration.
 
@@ -69,38 +78,11 @@ def run_job(
                         if should_cancel is not None and should_cancel():
                             raise JobCancelled()
                         tracks = pipeline.process_frame(frame)
-                        active = {
-                            track_id: track
-                            for track_id, track in tracks.items()
-                            if track.is_active
-                        }
-                        recognized = [
-                            track for track in active.values() if track.text is not None
-                        ]
+                        active = frame_records.select_active_tracks(tracks)
                         plates_detected += len(active)
-                        plates_recognized += len(recognized)
+                        plates_recognized += frame_records.count_recognized(active)
                         results.append(
-                            {
-                                "frame": index,
-                                "timestamp": index / reader.fps,
-                                "tracks": [
-                                    {
-                                        "id": track.id,
-                                        "text": track.text,
-                                        "ocr_confidence": (
-                                            round(track.ocr_confidence, 3)
-                                            if track.text
-                                            else 0.0
-                                        ),
-                                        "detection_confidence": round(
-                                            track.detection_confidence, 3
-                                        ),
-                                        "bbox": list(track.bbox),
-                                        "age": track.age,
-                                    }
-                                    for track in active.values()
-                                ],
-                            }
+                            frame_records.build_frame_record(index, reader.fps, active)
                         )
                         for row in readings.observe(index, active):
                             events.append("plate", asdict(row))
@@ -142,23 +124,15 @@ def run_job(
                 for warning in job.warnings:
                     events.append("log", {"message": warning})
             elapsed = time.perf_counter() - started
-            stats = {
-                "frames_processed": completed,
-                "total_frames": reader.total_frames,
-                "sample_rate": 1,
-                "elapsed_time": elapsed,
-                "fps": completed / elapsed if elapsed > 0 else 0,
-                "plates_detected": plates_detected,
-                "plates_recognized": plates_recognized,
-                "unique_plates": len(
-                    {
-                        track["text"]
-                        for frame_result in results
-                        for track in frame_result["tracks"]
-                        if track["text"]
-                    }
-                ),
-            }
+            stats = frame_records.build_statistics(
+                results,
+                frames_processed=completed,
+                total_frames=reader.total_frames,
+                sample_rate=1,
+                elapsed_time=elapsed,
+                plates_detected=plates_detected,
+                plates_recognized=plates_recognized,
+            )
             export_json(results, str(job_dir / "plates.json"), stats)
             export_csv(results, str(job_dir / "plates.csv"))
             (job_dir / "summary.json").write_text(readings.to_json() + "\n", encoding="utf-8")

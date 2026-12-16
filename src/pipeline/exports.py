@@ -19,6 +19,9 @@ def export_json(results: List[Dict], output_path: str, stats: Dict) -> None:
         results: List of frame results
         output_path: Path to output JSON file
         stats: Processing statistics
+
+    Raises:
+        OSError: If the destination cannot be created or written.
     """
     output_data = {"statistics": stats, "frames": results}
 
@@ -36,6 +39,9 @@ def export_csv(results: List[Dict], output_path: str) -> None:
     Args:
         results: List of frame results
         output_path: Path to output CSV file
+
+    Raises:
+        OSError: If the destination cannot be created or written.
     """
     output_file = Path(output_path)
     output_file.parent.mkdir(parents=True, exist_ok=True)

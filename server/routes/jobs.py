@@ -1,14 +1,13 @@
 """Job REST endpoints for the ALPR server."""
 
 import json
-import uuid
 from pathlib import Path
+from typing import Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile
 from sse_starlette.sse import EventSourceResponse
 
-from server.jobs.store import ALLOWED_SUFFIXES, JobConflict
-from server.settings_schema import apply_settings
+from server.jobs.store import ALLOWED_SUFFIXES, Job, JobConflict
 
 router = APIRouter(prefix="/api/jobs")
 
@@ -16,7 +15,7 @@ MAX_UPLOAD_BYTES = 500_000_000
 _UPLOAD_CHUNK = 1024 * 1024
 
 
-def display_filename(filename: str | None) -> str:
+def display_filename(filename: Optional[str]) -> str:
     """Return a display-only filename stripped of both path separator styles."""
     cleaned = (filename or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
     return cleaned or "upload"
@@ -33,7 +32,7 @@ def video_openable(path: Path) -> bool:
         capture.release()
 
 
-def parse_last_event_id(raw: str | None) -> int:
+def parse_last_event_id(raw: Optional[str]) -> int:
     """Parse an SSE resume cursor; absent means zero, malformed means 400."""
     if raw is None:
         return 0
@@ -45,7 +44,7 @@ def parse_last_event_id(raw: str | None) -> int:
         raise HTTPException(status_code=400, detail="Invalid Last-Event-ID") from None
 
 
-def parse_settings(raw: str | None) -> dict:
+def parse_settings(raw: Optional[str]) -> dict:
     """Decode and validate an optional JSON-object settings form field."""
     if raw is None or not raw.strip():
         return {}
@@ -74,7 +73,7 @@ _PUBLIC_FIELDS = (
 )
 
 
-def public_job(job) -> dict:
+def public_job(job: Job) -> dict:
     """Return the public JSON shape for one job."""
     return {name: getattr(job, name) for name in _PUBLIC_FIELDS}
 
@@ -89,7 +88,7 @@ def list_jobs(request: Request) -> list[dict]:
 def submit_job(
     request: Request,
     file: UploadFile = File(...),
-    settings: str | None = Form(None),
+    settings: Optional[str] = Form(None),
 ) -> dict:
     """Stage one multipart video input and queue it for processing."""
     display = display_filename(file.filename)
@@ -99,10 +98,10 @@ def submit_job(
     overrides = parse_settings(settings)
     manager = request.app.state.job_manager
     try:
-        apply_settings(manager.host.base_config, overrides)
+        manager.validate_settings(overrides)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
-    staging = manager.store.root / f".upload-{uuid.uuid4().hex}{suffix}"
+    staging = manager.staging_path(suffix)
     try:
         size = 0
         with staging.open("wb") as target:

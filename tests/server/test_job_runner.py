@@ -36,7 +36,7 @@ class ScriptedPipeline:
 
     def process_frame(self, frame):
         assert self.reset_calls == 1
-        assert frame.shape == (4, 6, 3)
+        assert frame.ndim == 3 and frame.shape[2] == 3
         self.seen_thresholds.append(self.config["detection"]["confidence_threshold"])
         self.frame_count += 1
         if self.frames is not None:
@@ -158,29 +158,48 @@ def test_job_isolation(tmp_path):
         )
 
 
-def test_job_updates(tmp_path, monkeypatch):
-    """Each frame emits progress and only improved readings, then writes its annotation."""
-    drawn = []
+def test_job_updates(tmp_path):
+    """Each frame emits progress and only improved readings, then draws active boxes."""
+    from src.pipeline.utils import draw_tracks_on_frame
 
-    def draw(frame, tracks, **_kwargs):
-        drawn.append((tracks, frame.copy()))
-        marked = frame.copy()
-        marked[0, 0] = (9, 8, 7)
-        return marked
+    def frame_tracks(specs):
+        tracks = {}
+        for track_id, text, confidence, active, bbox in specs:
+            track = PlateTrack(track_id, bbox, 0.8)
+            track.update_text(text, confidence)
+            track.is_active = active
+            tracks[track_id] = track
+        return tracks
 
-    monkeypatch.setattr("server.jobs.runner.draw_tracks_on_frame", draw)
     source = tmp_path / "clip.mp4"
     source.write_bytes(b"clip")
     store = JobStore(tmp_path / "jobs")
     job = store.create(source, {})
     pipeline = ScriptedPipeline()
+    first_box = (10, 10, 60, 50)
+    second_box = (80, 10, 130, 50)
     pipeline.frames = [
-        _tracks((1, "12ABC345", 0.40, True), (2, None, 0.0, False)),
-        _tracks((1, "12ABC345", 0.40, True), (2, "99XYZ999", 0.70, True)),
-        _tracks((1, "12ABC345", 0.91, True), (2, "", 0.99, True)),
+        frame_tracks(
+            (
+                (1, "12ABC345", 0.40, True, first_box),
+                (2, None, 0.0, False, second_box),
+            )
+        ),
+        frame_tracks(
+            (
+                (1, "12ABC345", 0.40, True, first_box),
+                (2, "99XYZ999", 0.70, True, second_box),
+            )
+        ),
+        frame_tracks(
+            (
+                (1, "12ABC345", 0.91, True, first_box),
+                (2, "", 0.99, True, second_box),
+            )
+        ),
     ]
     reader = RecordingReader()
-    reader.frames = [np.full((4, 6, 3), index, dtype=np.uint8) for index in (1, 2, 3)]
+    reader.frames = [np.full((120, 160, 3), index, dtype=np.uint8) for index in (1, 2, 3)]
     reader.total_frames = 3
     encoder = RecordingEncoder()
     events = EventLog(store.root / job.id)
@@ -226,18 +245,27 @@ def test_job_updates(tmp_path, monkeypatch):
     }
     assert plates[2]["data"]["confidence"] == 0.91
     assert plates[2]["data"]["best_frame"] == 2
-    assert [list(tracks) for tracks, _frame in drawn] == [[1, 2], [1, 2], [1, 2]]
-    assert drawn[0][0][2].is_active is False
-    assert all(tuple(frame[0, 0]) == (9, 8, 7) for frame in encoder.frames)
-    assert len(encoder.frames) == len(drawn)
+    assert len(encoder.frames) == 3
+    expected_annotations = [
+        draw_tracks_on_frame(reader.frames[index], pipeline.frames[index])
+        for index in range(3)
+    ]
+    for actual, expected, source_frame in zip(
+        encoder.frames, expected_annotations, reader.frames
+    ):
+        assert np.array_equal(actual, expected)
+        assert not np.array_equal(actual, source_frame)
+    assert tuple(encoder.frames[0][10, 80]) == (1, 1, 1)
+    assert tuple(encoder.frames[1][10, 80]) == (0, 255, 0)
+    assert tuple(encoder.frames[2][10, 80]) == (0, 255, 0)
+    assert all(tuple(encoder.frames[index][10, 10]) == (0, 255, 0) for index in range(3))
+    assert all(tuple(frame[10, 80]) == (index, index, index)
+               for index, frame in enumerate(reader.frames, start=1))
     assert json.dumps(records).count("99XYZ999") == 1
 
 
-def test_job_summary(tmp_path, monkeypatch):
+def test_job_summary(tmp_path):
     """Persisted summaries match the winning readings, including an empty result."""
-    monkeypatch.setattr(
-        "server.jobs.runner.draw_tracks_on_frame", lambda frame, tracks, **_kwargs: frame
-    )
     source = tmp_path / "clip.mp4"
     source.write_bytes(b"clip")
     store = JobStore(tmp_path / "jobs")
@@ -300,11 +328,8 @@ def test_job_summary(tmp_path, monkeypatch):
     )
 
 
-def test_job_details(tmp_path, monkeypatch):
+def test_job_details(tmp_path):
     """Detailed exports use the CLI frame schema and survive later track mutation."""
-    monkeypatch.setattr(
-        "server.jobs.runner.draw_tracks_on_frame", lambda frame, tracks, **_kwargs: frame
-    )
     source = tmp_path / "clip.mp4"
     source.write_bytes(b"clip")
     store = JobStore(tmp_path / "jobs")
@@ -377,11 +402,8 @@ def test_job_details(tmp_path, monkeypatch):
     )
 
 
-def test_job_video_result(tmp_path, monkeypatch):
+def test_job_video_result(tmp_path):
     """The actual encoder output and warnings are recorded without losing data."""
-    monkeypatch.setattr(
-        "server.jobs.runner.draw_tracks_on_frame", lambda frame, tracks, **_kwargs: frame
-    )
     source = tmp_path / "clip.mp4"
     source.write_bytes(b"clip")
     store = JobStore(tmp_path / "jobs")

@@ -5,7 +5,6 @@ import csv
 import io
 import json
 import threading
-import time
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +16,7 @@ from server.encode import EncodeResult
 from server.events import EventLog
 from server.jobs.store import JobStore
 from src.tracking.tracker import PlateTrack
+from tests.server.helpers import wait_until
 
 
 class ApiPipeline:
@@ -120,13 +120,31 @@ def track(track_id=1, text="12ABC345", confidence=0.9):
     return item
 
 
-def wait_until(predicate, timeout=5):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return
-        time.sleep(0.01)
-    raise AssertionError("condition not reached")
+class RecordingCapture:
+    """Stand-in for an external OpenCV capture reporting successful open/release."""
+
+    def __init__(self, path):
+        self.path = path
+        self.released = False
+
+    def isOpened(self):
+        return True
+
+    def release(self):
+        self.released = True
+
+
+def fake_video_capture(monkeypatch):
+    """Replace the external OpenCV boundary for synthetic upload payloads."""
+    captures = []
+
+    def factory(path):
+        capture = RecordingCapture(path)
+        captures.append(capture)
+        return capture
+
+    monkeypatch.setattr("cv2.VideoCapture", factory)
+    return captures
 
 
 PUBLIC_JOB_KEYS = {
@@ -280,9 +298,7 @@ def test_upload_job(tmp_path, monkeypatch):
     import json
     import uuid
 
-    from server.routes import jobs as job_routes
-
-    monkeypatch.setattr(job_routes, "video_openable", lambda path: True)
+    captures = fake_video_capture(monkeypatch)
     store = JobStore(tmp_path / "jobs")
     pipeline = ApiPipeline([[{1: track()}] * 2])
     entered = threading.Event()
@@ -313,6 +329,9 @@ def test_upload_job(tmp_path, monkeypatch):
             assert payload["source_filename"] == "My Clip.MP4"
             assert payload["settings"] == {"detection.confidence_threshold": 0.42}
             assert payload["summary"] is None
+            assert len(captures) == 1
+            assert captures[0].path.endswith(".mp4")
+            assert captures[0].released
             job_id = payload["id"]
             assert str(uuid.UUID(job_id)) == job_id
             assert entered.wait(timeout=5)
@@ -385,7 +404,7 @@ def test_upload_limit(tmp_path, monkeypatch):
     from server.routes import jobs as job_routes
 
     monkeypatch.setattr(job_routes, "MAX_UPLOAD_BYTES", 6)
-    monkeypatch.setattr(job_routes, "video_openable", lambda path: True)
+    captures = fake_video_capture(monkeypatch)
     store = JobStore(tmp_path / "jobs")
     app = create_app(
         ApiHost(ApiPipeline()),
@@ -400,6 +419,7 @@ def test_upload_limit(tmp_path, monkeypatch):
         )
         assert too_large.status_code == 413
         assert store.list() == []
+        assert captures == []
         assert not any(path.name.startswith(".upload-") for path in store.root.iterdir())
 
         exact = client.post(
@@ -407,6 +427,8 @@ def test_upload_limit(tmp_path, monkeypatch):
             files={"file": ("exact.mp4", b"123456", "video/mp4")},
         )
         assert exact.status_code == 202
+        assert len(captures) == 1
+        assert captures[0].released
         job_id = exact.json()["id"]
         manager = app.state.job_manager
         wait_until(lambda: manager.get(job_id).status == "done")
@@ -739,9 +761,7 @@ def test_slice_exit(tmp_path, monkeypatch):
     """Upload through HTTP, replay all SSE events, reopen and download every result."""
     from fastapi.testclient import TestClient as Client
 
-    from server.routes import jobs as job_routes
-
-    monkeypatch.setattr(job_routes, "video_openable", lambda path: True)
+    captures = fake_video_capture(monkeypatch)
     store = JobStore(tmp_path / "jobs")
     pipeline = ApiPipeline(
         [
@@ -768,6 +788,9 @@ def test_slice_exit(tmp_path, monkeypatch):
         job_id = created.json()["id"]
         assert created.json()["source_filename"] == "drive.mp4"
         assert created.json()["settings"] == {"detection.confidence_threshold": 0.35}
+        assert len(captures) == 1
+        assert captures[0].path.endswith(".mp4")
+        assert captures[0].released
         wait_until(lambda: manager.get(job_id).status == "done")
 
         events_response = client.get(f"/api/jobs/{job_id}/events")
