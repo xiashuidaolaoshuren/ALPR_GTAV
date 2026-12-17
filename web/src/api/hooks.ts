@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
 import type { Job } from "@/api/types";
@@ -24,6 +24,28 @@ export function useSettings() {
 
 export function useJobs() {
   return useQuery({ queryKey: ["jobs"], queryFn: api.listJobs });
+}
+
+/** Submit a video; the job list is stale as soon as the server accepts it. */
+export function useSubmitJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ file, settings }: { file: File; settings: Record<string, unknown> }) =>
+      api.submitJob(file, settings),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["jobs"] }),
+  });
+}
+
+/** Cancel a queued or processing job; the server rejects it once finalizing has started. */
+export function useCancelJob(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.cancelJob(id),
+    onSuccess: (job) => {
+      client.setQueryData(["job", id], job);
+      void client.invalidateQueries({ queryKey: ["jobs"] });
+    },
+  });
 }
 
 export function useJob(id: string) {
