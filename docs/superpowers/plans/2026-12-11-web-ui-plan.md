@@ -264,7 +264,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### F2 — API client, types and SSE hook
 
-- [ ] **Do:** Typed REST client over the §5.5 endpoints, TanStack Query hooks, and a `useJobEvents(jobId)` hook that applies `progress`/`plate`/`log`/`done`/`error` events (rows keyed by track id; reconnect resumes via `Last-Event-ID`).
+- [x] **Do:** Typed REST client over the §5.5 endpoints, TanStack Query hooks, and a `useJobEvents(jobId)` hook that applies `progress`/`plate`/`log`/`done`/`error` events (rows keyed by track id; reconnect resumes via `Last-Event-ID`).
 - **Consumes:** the T8 JSON shapes and event types.
 - **Produces:** `api.*`, `useJob`, `useJobEvents` returning `{progress, phase, fps, rows, logs, status}`.
 - **Acceptance** (mocked `EventSource`):
