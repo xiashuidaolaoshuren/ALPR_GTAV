@@ -194,7 +194,7 @@ describe("JobPage terminal and queued states", () => {
 });
 
 describe("JobPage done", () => {
-  it("renders the stored summary rows in a results placeholder until the results view lands", async () => {
+  it("renders the shared results view with the stored summary when the job is done", async () => {
     FakeEventSource.reset();
     vi.stubGlobal("EventSource", FakeEventSource);
     vi.mocked(api.getJob).mockResolvedValue(
@@ -208,7 +208,8 @@ describe("JobPage done", () => {
     );
     renderJob();
 
-    expect(await screen.findByText("48KTR219")).toBeInTheDocument();
-    expect(screen.getByText("Results view arrives in a later step.")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Results" })).toBeInTheDocument();
+    expect(screen.getByText("48KTR219")).toBeInTheDocument();
+    expect(screen.queryByText("Results view arrives in a later step.")).toBeNull();
   });
 });

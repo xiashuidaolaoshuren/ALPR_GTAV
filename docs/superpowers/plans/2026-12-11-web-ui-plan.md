@@ -280,7 +280,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### F3 — New job and Job pages
 
-- [ ] **Do:** New job page (upload, 4 basic settings, an advanced section rendered from `GET /api/settings`, read-only detection/OCR devices and warnings, start). Job page (live progress, FPS, recognized-track list, log, a distinct finalizing state, cancel with a discard warning).
+- [x] **Do:** New job page (upload, 4 basic settings, an advanced section rendered from `GET /api/settings`, read-only detection/OCR devices and warnings, start). Job page (live progress, FPS, recognized-track list, log, a distinct finalizing state, cancel with a discard warning).
 - **Consumes:** F2 hooks, `GET /api/health`, `GET /api/settings`.
 - **Produces:** the `/` and `/jobs/:id` routes.
 - **Acceptance:**
@@ -299,7 +299,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### F4 — Shared results view
 
-- [ ] **Do:** `<ResultsView>` taking either API data or static data: video player (when available), recognized-track table, click-to-seek to `best_frame`, summary CSV, detailed JSON and CSV, and video download, with warnings and disabled video actions when there is no valid video.
+- [x] **Do:** `<ResultsView>` taking either API data or static data: video player (when available), recognized-track table, click-to-seek to `best_frame`, summary CSV, detailed JSON and CSV, and video download, with warnings and disabled video actions when there is no valid video.
 - **Consumes:** `Job` and `TrackSummary` shapes; a data-source adapter (`api` or `static`).
 - **Produces:** `ResultsView`, `resultsSource` adapters (API, static path).
 - **Acceptance:**

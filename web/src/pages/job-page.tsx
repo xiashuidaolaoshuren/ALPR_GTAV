@@ -4,6 +4,8 @@ import { useParams } from "react-router";
 import { useCancelJob, useJob } from "@/api/hooks";
 import type { JobPhase, Progress } from "@/api/types";
 import { useJobEvents } from "@/api/use-job-events";
+import { ResultsView } from "@/components/results/results-view";
+import { apiSource } from "@/components/results/results-source";
 import { canCancel, jobViewState } from "@/pages/job/job-view-state";
 
 /** Job page: live progress and recognized tracks. Cancel dialog and terminal states arrive in later steps. */
@@ -82,12 +84,12 @@ export function JobPage() {
         </div>
       )}
 
-      {view !== "failed" && view !== "cancelled" && (
+      {view !== "failed" && view !== "cancelled" && view !== "done" && (
       <section aria-label="Recognized tracks" className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">Recognized tracks</h2>
         <table className="w-full text-sm">
           <tbody>
-            {(view === "done" ? job.data?.summary ?? [] : live.rows).map((row) => (
+            {live.rows.map((row) => (
               <tr key={row.track_id}>
                 <td className="font-mono">{`#${row.track_id}`}</td>
                 <td className="font-mono">{row.text}</td>
@@ -99,9 +101,7 @@ export function JobPage() {
       </section>
       )}
 
-      {view === "done" && (
-        <p className="text-sm text-muted-foreground">Results view arrives in a later step.</p>
-      )}
+      {view === "done" && job.data && <ResultsView source={apiSource(job.data)} />}
 
       <section aria-label="Job log" className="flex flex-col gap-1">
         <h2 className="text-lg font-semibold">Log</h2>
