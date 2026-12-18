@@ -157,6 +157,65 @@ describe("ResultsView for a cancelled job", () => {
   });
 });
 
+describe("ResultsView download menu closing", () => {
+  it("closes on Escape and returns focus to the Download button", () => {
+    render(<ResultsView source={source(TRACKS)} />);
+    const button = screen.getByRole("button", { name: /download/i });
+    fireEvent.click(button);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(button).toHaveFocus();
+  });
+
+  it("closes on a press outside the menu but not inside it", () => {
+    render(<ResultsView source={source(TRACKS)} />);
+    fireEvent.click(screen.getByRole("button", { name: /download/i }));
+
+    fireEvent.mouseDown(screen.getByRole("menuitem", { name: /summary csv/i }));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+
+    fireEvent.mouseDown(screen.getByRole("row", { name: /48KTR219/ }));
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("closes after choosing a download, but a disabled item keeps it open", () => {
+    const { unmount } = render(<ResultsView source={source(TRACKS)} />);
+    fireEvent.click(screen.getByRole("button", { name: /download/i }));
+    const csv = screen.getByRole("menuitem", { name: /summary csv/i });
+    csv.addEventListener("click", (event) => event.preventDefault());
+
+    fireEvent.click(csv);
+    expect(screen.queryByRole("menu")).toBeNull();
+    unmount();
+
+    render(
+      <ResultsView
+        source={source(TRACKS, { video_info: { fps: 30, width: 1, height: 1, total_frames: 1, output: null } })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /download/i }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /annotated video/i }));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+  });
+
+  it("closes when focus leaves the menu, but not when it moves between items", () => {
+    render(<ResultsView source={source(TRACKS)} />);
+    fireEvent.click(screen.getByRole("button", { name: /download/i }));
+    const csv = screen.getByRole("menuitem", { name: /summary csv/i });
+    const json = screen.getByRole("menuitem", { name: /detailed.*json/i });
+
+    fireEvent.focusOut(csv, { relatedTarget: json });
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+
+    fireEvent.focusOut(csv, { relatedTarget: document.body });
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
 describe("ResultsView without a valid video", () => {
   const noVideo: Partial<Job> = {
     video_info: { fps: 30, width: 1280, height: 720, total_frames: 300, output: null },

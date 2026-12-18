@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { ResultsSource } from "@/components/results/results-source";
 import "@/components/results/results.css";
@@ -12,6 +12,26 @@ interface MenuEntry {
 /** Download menu for a finished job's exports and annotated video. */
 export function DownloadMenu({ source, hasVideo }: { source: ResultsSource; hasVideo: boolean }) {
   const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+    const onPointerDown = (event: MouseEvent) => {
+      if (wrapRef.current?.contains(event.target as Node)) return;
+      setOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [open]);
   const entries: MenuEntry[] = [
     { label: "Summary CSV", href: source.urls.summaryCsv, filename: "summary.csv" },
     { label: "Detailed per-frame JSON", href: source.urls.platesJson, filename: "plates.json" },
@@ -24,8 +44,15 @@ export function DownloadMenu({ source, hasVideo }: { source: ResultsSource; hasV
   ];
 
   return (
-    <div className="relative">
+    <div
+      className="relative"
+      ref={wrapRef}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
+      }}
+    >
       <button
+        ref={buttonRef}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -52,6 +79,7 @@ export function DownloadMenu({ source, hasVideo }: { source: ResultsSource; hasV
                 role="menuitem"
                 href={entry.href}
                 download={entry.filename}
+                onClick={() => setOpen(false)}
                 className="rv-menu-item"
               >
                 {entry.label}
