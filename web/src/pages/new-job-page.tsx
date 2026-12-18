@@ -1,18 +1,21 @@
-import { useMemo, useState } from "react";
+import { FileVideo } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { useHealth, useSettings, useSubmitJob } from "@/api/hooks";
 import { checkVideoFile, MAX_UPLOAD_BYTES } from "@/pages/new-job/check-file";
+import { formatFileSize } from "@/pages/new-job/format-size";
 import { SettingsForm } from "@/pages/new-job/settings-form";
 import { buildOverrides, initialValues } from "@/pages/new-job/settings-state";
 import { validateSettings } from "@/pages/new-job/settings-validate";
+import { cn } from "@/lib/utils";
 
 const UPLOAD_ERRORS = {
   type: "Unsupported file type. Choose an MP4, AVI, MOV or MKV video.",
   size: `File is too large. The limit is ${MAX_UPLOAD_BYTES / 1_000_000} MB.`,
 } as const;
 
-/** New job page: the upload check and settings form now; start arrives in a later step. */
+/** New job page: choose or drop a video, review settings, then start the job. */
 export function NewJobPage() {
   const settings = useSettings();
   const health = useHealth();
@@ -20,6 +23,8 @@ export function NewJobPage() {
   const [values, setValues] = useState<Record<string, unknown> | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const submit = useSubmitJob();
 
@@ -44,74 +49,152 @@ export function NewJobPage() {
     }
   }
 
+  const hasErrors = Object.keys(errors).length > 0;
+
   return (
     <section className="flex flex-col gap-6">
-      <h1 className="text-xl font-semibold">New job</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">New job</h1>
 
-      <div className="flex flex-col gap-2">
-        <input
-          type="file"
-          accept=".mp4,.avi,.mov,.mkv,video/*"
-          aria-label="Choose video file"
-          onChange={(event) => chooseFile(event.target.files?.[0])}
-        />
-        {file && <p className="text-sm">Selected: {file.name}</p>}
-        {uploadError && (
-          <p role="alert" className="text-sm text-destructive">
-            {uploadError}
-          </p>
-        )}
-      </div>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <div
+            role="group"
+            aria-label="Source video"
+            data-over={dragging || undefined}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDragging(false);
+              chooseFile(event.dataTransfer.files[0]);
+            }}
+            className="flex flex-col gap-2"
+          >
+            <input
+              ref={inputRef}
+              type="file"
+              accept=".mp4,.avi,.mov,.mkv,video/*"
+              aria-label="Choose video file"
+              className="sr-only"
+              onChange={(event) => chooseFile(event.target.files?.[0])}
+            />
+            {!file && (
+              <div
+                className={cn(
+                  "grid justify-items-center gap-2 rounded-lg border-[1.5px] border-dashed border-input bg-muted px-6 py-8 text-center transition-colors duration-150",
+                  dragging && "border-foreground bg-accent",
+                )}
+              >
+                <span className="grid size-11 place-items-center rounded-full border border-border bg-background shadow-xs">
+                  <FileVideo aria-hidden="true" className="size-5" />
+                </span>
+                <p className="font-semibold">Drag a video here</p>
+                <p className="text-sm text-muted-foreground">MP4, AVI, MOV or MKV · max 500 MB</p>
+                <button
+                  type="button"
+                  className="mt-1 rounded-md border bg-background px-3 py-1.5 text-sm shadow-xs"
+                  onClick={() => inputRef.current?.click()}
+                >
+                  Browse files
+                </button>
+              </div>
+            )}
+            {file && (
+              <div
+                data-file-card
+                className="flex items-center gap-3 rounded-lg border border-border bg-background p-3"
+              >
+                <div className="grid size-10 flex-none place-items-center rounded-md bg-muted">
+                  <FileVideo aria-hidden="true" className="size-5" />
+                </div>
+                <div className="grid min-w-0 flex-1 gap-0.5">
+                  <span className="truncate text-sm font-medium">{file.name}</span>
+                  <span className="text-sm text-muted-foreground">{formatFileSize(file.size)}</span>
+                </div>
+                <button
+                  type="button"
+                  className="rounded-md border px-3 py-1.5 text-sm"
+                  onClick={() => {
+                    setFile(null);
+                    setUploadError(null);
+                    if (inputRef.current) inputRef.current.value = "";
+                  }}
+                >
+                  Remove
+                </button>
+              </div>
+            )}
+            {uploadError && (
+              <p role="alert" className="text-sm text-destructive">
+                {uploadError}
+              </p>
+            )}
+          </div>
 
-      {health.data && (
-        <section aria-label="Server devices" className="flex flex-col gap-1 text-sm">
-          <p>{`Detection: ${health.data.devices.detection}`}</p>
-          <p>{`OCR: ${health.data.devices.ocr}`}</p>
-          {health.data.warnings.map((warning) => (
-            <p key={warning} role="status" className="text-destructive">
-              {warning}
+          {settings.isPending && <p className="text-sm text-muted-foreground">Loading settings…</p>}
+          {settings.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              Couldn't load settings from the server.
             </p>
-          ))}
-        </section>
-      )}
+          )}
+          {catalog && (
+            <SettingsForm
+              catalog={catalog}
+              values={current}
+              errors={errors}
+              onChange={(key, value) =>
+                setValues({ ...(values ?? initialValues(catalog)), [key]: value })
+              }
+            />
+          )}
 
-      {settings.isPending && <p className="text-sm text-muted-foreground">Loading settings…</p>}
-      {settings.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          Couldn't load settings from the server.
-        </p>
-      )}
-      {catalog && (
-        <SettingsForm
-          catalog={catalog}
-          values={current}
-          errors={errors}
-          onChange={(key, value) =>
-            setValues({ ...(values ?? initialValues(catalog)), [key]: value })
-          }
-        />
-      )}
+          <div className="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-card px-5 py-4">
+            <p className="min-w-[260px] flex-1 text-sm text-muted-foreground">
+              {!file
+                ? "Choose a video to start."
+                : hasErrors
+                  ? "Fix the setting marked in red to start."
+                  : "Your video stays on this machine."}
+            </p>
+            <button
+              type="button"
+              disabled={!file || !catalog || submit.isPending || hasErrors}
+              onClick={() => {
+                if (!file || !catalog || hasErrors) return;
+                submit.mutate(
+                  { file, settings: buildOverrides(catalog, current) },
+                  { onSuccess: (job) => navigate(`/jobs/${job.id}`) },
+                );
+              }}
+              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
+            >
+              Start job
+            </button>
+            {submit.isError && (
+              <p role="alert" className="w-full text-sm text-destructive">
+                {submit.error.message}
+              </p>
+            )}
+          </div>
+        </div>
 
-      <div>
-        <button
-          type="button"
-          disabled={!file || !catalog || submit.isPending || Object.keys(errors).length > 0}
-          onClick={() => {
-            if (!file || !catalog || Object.keys(errors).length > 0) return;
-            submit.mutate(
-              { file, settings: buildOverrides(catalog, current) },
-              { onSuccess: (job) => navigate(`/jobs/${job.id}`) },
-            );
-          }}
-          className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
-        >
-          Start job
-        </button>
-        {submit.isError && (
-          <p role="alert" className="mt-2 text-sm text-destructive">
-            {submit.error.message}
-          </p>
-        )}
+        <aside className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 lg:sticky lg:top-[calc(var(--topbar-h)+24px)]">
+          <h2 className="text-sm font-semibold text-muted-foreground">Server devices</h2>
+          {health.data && (
+            <section aria-label="Server devices" className="flex flex-col gap-1 text-sm">
+              <p>{`Detection: ${health.data.devices.detection}`}</p>
+              <p>{`OCR: ${health.data.devices.ocr}`}</p>
+              {health.data.warnings.map((warning) => (
+                <p key={warning} role="status" className="text-destructive">
+                  {warning}
+                </p>
+              ))}
+            </section>
+          )}
+        </aside>
       </div>
     </section>
   );

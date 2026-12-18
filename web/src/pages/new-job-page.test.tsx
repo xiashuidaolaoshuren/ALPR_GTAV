@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -96,6 +96,118 @@ describe("NewJobPage upload check", () => {
 
     expect(await screen.findByText(/Unsupported file type/)).toBeInTheDocument();
     expect(api.submitJob).not.toHaveBeenCalled();
+  });
+});
+
+describe("NewJobPage file card", () => {
+  beforeEach(() => {
+    vi.mocked(api.settings).mockResolvedValue(catalog);
+    vi.mocked(api.health).mockResolvedValue({
+      status: "ok",
+      models: { video_detector: true, image_detector: true, ocr: true },
+      devices: { detection: "cuda", ocr: "cuda" },
+      warnings: [],
+      ffmpeg_available: true,
+      busy: false,
+    });
+  });
+
+  it("shows the chosen file's name and size with a Remove button, not a plain line", async () => {
+    renderPage();
+    await screen.findByLabelText("Detection confidence threshold");
+
+    const mp4 = new File(["x"], "clip.mp4", { type: "video/mp4" });
+    fireEvent.change(screen.getByLabelText("Choose video file"), { target: { files: [mp4] } });
+
+    const card = (await screen.findByText("clip.mp4")).closest("[data-file-card]") as HTMLElement;
+    expect(within(card).getByText("0.0 MB")).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Remove" })).toBeInTheDocument();
+    expect(screen.queryByText(/^Selected:/)).toBeNull();
+  });
+});
+
+describe("NewJobPage start helper", () => {
+  beforeEach(() => {
+    vi.mocked(api.settings).mockResolvedValue(catalog);
+    vi.mocked(api.health).mockResolvedValue({
+      status: "ok",
+      models: { video_detector: true, image_detector: true, ocr: true },
+      devices: { detection: "cuda", ocr: "cuda" },
+      warnings: [],
+      ffmpeg_available: true,
+      busy: false,
+    });
+  });
+
+  it("says what to do next, or that the video stays local when ready", async () => {
+    renderPage();
+    await screen.findByLabelText("Detection confidence threshold");
+    expect(screen.getByText("Choose a video to start.")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("OCR interval"), { target: { value: "0" } });
+    const mp4 = new File(["x"], "clip.mp4", { type: "video/mp4" });
+    fireEvent.change(screen.getByLabelText("Choose video file"), { target: { files: [mp4] } });
+    expect(screen.getByText("Fix the setting marked in red to start.")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("OCR interval"), { target: { value: "12" } });
+    expect(screen.getByText("Your video stays on this machine.")).toBeInTheDocument();
+  });
+});
+
+describe("NewJobPage remove", () => {
+  beforeEach(() => {
+    vi.mocked(api.settings).mockResolvedValue(catalog);
+    vi.mocked(api.health).mockResolvedValue({
+      status: "ok",
+      models: { video_detector: true, image_detector: true, ocr: true },
+      devices: { detection: "cuda", ocr: "cuda" },
+      warnings: [],
+      ffmpeg_available: true,
+      busy: false,
+    });
+  });
+
+  it("clears the chosen file and disables Start again", async () => {
+    renderPage();
+    await screen.findByLabelText("Detection confidence threshold");
+
+    const mp4 = new File(["x"], "clip.mp4", { type: "video/mp4" });
+    fireEvent.change(screen.getByLabelText("Choose video file"), { target: { files: [mp4] } });
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+
+    expect(screen.queryByText("clip.mp4")).toBeNull();
+    expect(screen.getByRole("button", { name: "Start job" })).toBeDisabled();
+  });
+});
+
+describe("NewJobPage drop", () => {
+  beforeEach(() => {
+    vi.mocked(api.settings).mockResolvedValue(catalog);
+    vi.mocked(api.health).mockResolvedValue({
+      status: "ok",
+      models: { video_detector: true, image_detector: true, ocr: true },
+      devices: { detection: "cuda", ocr: "cuda" },
+      warnings: [],
+      ffmpeg_available: true,
+      busy: false,
+    });
+  });
+
+  it("selects a dropped video and rejects an unsupported dropped file", async () => {
+    renderPage();
+    await screen.findByLabelText("Detection confidence threshold");
+    const zone = screen.getByRole("group", { name: "Source video" });
+
+    fireEvent.drop(zone, {
+      dataTransfer: { files: [new File(["x"], "clip.mp4", { type: "video/mp4" })] },
+    });
+    expect(await screen.findByText("clip.mp4")).toBeInTheDocument();
+
+    fireEvent.drop(zone, {
+      dataTransfer: { files: [new File(["x"], "capture.webm", { type: "video/webm" })] },
+    });
+    expect(await screen.findByText(/Unsupported file type/)).toBeInTheDocument();
+    expect(screen.queryByText("clip.mp4")).toBeNull();
   });
 });
 
