@@ -48,7 +48,8 @@ export function formatSubmitted(iso: string): string {
   )}:${pad(date.getUTCMinutes())} UTC`;
 }
 
-function statusKindOf(status: JobStatus, phase: Job["phase"], warnings: string[]): HistoryStatusKind {
+/** The status kind a job shows: running splits into finalizing, done splits into warning. */
+export function statusKindOf(status: JobStatus, phase: Job["phase"], warnings: string[]): HistoryStatusKind {
   if (status === "running") {
     return phase === "finalizing" ? "finalizing" : "running";
   }

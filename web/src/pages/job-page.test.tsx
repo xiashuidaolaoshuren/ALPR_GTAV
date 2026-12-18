@@ -87,6 +87,91 @@ describe("JobPage running", () => {
   });
 });
 
+describe("JobPage header status", () => {
+  beforeEach(() => {
+    FakeEventSource.reset();
+    vi.stubGlobal("EventSource", FakeEventSource);
+  });
+
+  it("shows the job's status as a toned badge beside the title", async () => {
+    vi.mocked(api.getJob).mockResolvedValue(runningJob());
+    renderJob();
+
+    const badge = (await screen.findByText("Running")).closest("[data-tone]");
+    expect(badge).toHaveAttribute("data-tone", "info");
+    expect(screen.getByRole("heading", { level: 1, name: "clip.mp4" })).toBeInTheDocument();
+  });
+
+  it("shows the job id and submitted time under the title", async () => {
+    vi.mocked(api.getJob).mockResolvedValue(runningJob());
+    renderJob();
+
+    expect(await screen.findByText("j1 · submitted 2026-12-17 09:30 UTC")).toBeInTheDocument();
+  });
+});
+
+describe("JobPage cancel availability", () => {
+  beforeEach(() => {
+    FakeEventSource.reset();
+    vi.stubGlobal("EventSource", FakeEventSource);
+  });
+
+  it.each([
+    ["done", { status: "done" as const, phase: null }],
+    ["failed", { status: "failed" as const, phase: null, error: "boom" }],
+    ["cancelled", { status: "cancelled" as const, phase: null }],
+  ])("offers no Cancel button once the job is %s", async (_label, overrides) => {
+    vi.mocked(api.getJob).mockResolvedValue(runningJob(overrides));
+    renderJob();
+
+    await screen.findByRole("heading", { level: 1, name: "clip.mp4" });
+    expect(screen.queryByRole("button", { name: "Cancel job" })).toBeNull();
+  });
+});
+
+describe("JobPage done stats", () => {
+  beforeEach(() => {
+    FakeEventSource.reset();
+    vi.stubGlobal("EventSource", FakeEventSource);
+  });
+
+  it("shows tracks, frames and video length for a finished job instead of the progress block", async () => {
+    vi.mocked(api.getJob).mockResolvedValue(
+      runningJob({
+        status: "done",
+        phase: null,
+        progress: { frame: 300, total: 300, fps: 30, phase: "processing" },
+        video_info: { fps: 30, width: 1280, height: 720, total_frames: 300, output: "annotated.mp4" },
+        summary: [{ track_id: 3, text: "48KTR219", confidence: 0.97, first_frame: 10, best_frame: 12 }],
+      }),
+    );
+    renderJob();
+
+    expect(await screen.findByText("Tracks recognized")).toBeInTheDocument();
+    expect(screen.getByText("Frames processed")).toBeInTheDocument();
+    expect(screen.getByText("Video length")).toBeInTheDocument();
+    expect(screen.getByText("00:10")).toBeInTheDocument();
+    expect(screen.queryByText("100.0%")).toBeNull();
+  });
+});
+
+describe("JobPage progress bar", () => {
+  beforeEach(() => {
+    FakeEventSource.reset();
+    vi.stubGlobal("EventSource", FakeEventSource);
+  });
+
+  it("exposes the running percentage as a progress bar value", async () => {
+    vi.mocked(api.getJob).mockResolvedValue(runningJob());
+    renderJob();
+
+    const bar = await screen.findByRole("progressbar", { name: /job progress/i });
+    expect(bar).toHaveAttribute("aria-valuenow", "50");
+    expect(bar).toHaveAttribute("aria-valuemin", "0");
+    expect(bar).toHaveAttribute("aria-valuemax", "100");
+  });
+});
+
 describe("JobPage finalizing", () => {
   beforeEach(() => {
     FakeEventSource.reset();
