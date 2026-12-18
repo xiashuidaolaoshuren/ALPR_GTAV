@@ -28,6 +28,7 @@ function runningJob(overrides: Partial<Job> = {}): Job {
     warnings: [],
     error: null,
     summary: null,
+    created_at: "2026-12-17T09:30:00+00:00",
     ...overrides,
   };
 }

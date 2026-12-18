@@ -1,0 +1,84 @@
+/* History page. Layout values come from the approved OpenDesign prototype ("History").
+   Colors, type and radii use the tokens in src/index.css only. */
+
+.hx-page { display: flex; flex-direction: column; gap: 0; }
+.hx-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.hx-title { font-size: var(--t-xl); line-height: 1.25; font-weight: 600; letter-spacing: -0.015em; }
+.hx-lead {
+  margin-top: 4px;
+  font-size: var(--t-body);
+  color: var(--muted-foreground);
+  max-width: 68ch;
+}
+
+.hx-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sm);
+  min-width: 0;
+  overflow: hidden;
+}
+.hx-scroll { overflow: auto; }
+
+.hx-table { width: 100%; border-collapse: collapse; font-size: var(--t-base); }
+.hx-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 40px;
+  padding: 0 12px;
+  text-align: left;
+  white-space: nowrap;
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--muted-foreground);
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+.hx-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+.hx-table tbody tr:last-child td { border-bottom: 0; }
+.hx-table th:first-child, .hx-table td:first-child { padding-left: 20px; }
+.hx-table th:last-child, .hx-table td:last-child { padding-right: 20px; }
+.hx-table .hx-right { text-align: right; }
+.hx-table tbody tr { transition: background-color var(--dur) var(--ease-out); }
+@media (hover: hover) { .hx-table tbody tr:hover { background: var(--row-hover); } }
+
+.hx-file { display: grid; gap: 2px; min-width: 0; }
+.hx-file-name {
+  display: block;
+  max-width: 340px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.hx-file-id { font-size: var(--t-xs); color: var(--muted-foreground); font-family: var(--font-mono); }
+.hx-mono { font-family: var(--font-mono); white-space: nowrap; }
+.hx-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.hx-detail { font-size: var(--t-xs); color: var(--muted-foreground); font-family: var(--font-mono); }
+.hx-actions { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+.hx-reason { font-size: var(--t-xs); color: var(--muted-foreground); }
+
+.hx-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 48px 24px;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .hx-head { align-items: flex-start; }
+}

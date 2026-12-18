@@ -22,8 +22,22 @@ export function useSettings() {
   return useQuery({ queryKey: ["settings"], queryFn: api.settings, staleTime: Infinity });
 }
 
+/** Poll the job list while any job can still change; a settled list is fetched once. */
+export function jobsRefetchInterval(jobs: Pick<Job, "status">[] | undefined): number | false {
+  if (jobs === undefined) {
+    return false;
+  }
+  return jobs.some((job) => job.status === "queued" || job.status === "running")
+    ? ACTIVE_POLL_MS
+    : false;
+}
+
 export function useJobs() {
-  return useQuery({ queryKey: ["jobs"], queryFn: api.listJobs });
+  return useQuery({
+    queryKey: ["jobs"],
+    queryFn: api.listJobs,
+    refetchInterval: (query) => jobsRefetchInterval(query.state.data),
+  });
 }
 
 /** Submit a video; the job list is stale as soon as the server accepts it. */
@@ -32,6 +46,15 @@ export function useSubmitJob() {
   return useMutation({
     mutationFn: ({ file, settings }: { file: File; settings: Record<string, unknown> }) =>
       api.submitJob(file, settings),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["jobs"] }),
+  });
+}
+
+/** Delete a finished job; the server refuses queued or running jobs. The list refreshes on success. */
+export function useDeleteJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.deleteJob(id),
     onSuccess: () => client.invalidateQueries({ queryKey: ["jobs"] }),
   });
 }

@@ -37,6 +37,8 @@ export interface Job {
   warnings: string[];
   error: string | null;
   summary: TrackSummary[] | null;
+  /** ISO-8601 UTC timestamp of submission. */
+  created_at: string;
 }
 
 export type JobEventType = "progress" | "plate" | "log" | "done" | "error";

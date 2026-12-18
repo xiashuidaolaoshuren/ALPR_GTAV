@@ -15,6 +15,7 @@ function doneJob(summary: TrackSummary[], overrides: Partial<Job> = {}): Job {
     warnings: [],
     error: null,
     summary,
+    created_at: "2026-12-17T09:30:00+00:00",
     ...overrides,
   };
 }

@@ -5,6 +5,7 @@ import csv
 import io
 import json
 import threading
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -158,6 +159,7 @@ PUBLIC_JOB_KEYS = {
     "warnings",
     "error",
     "summary",
+    "created_at",
 }
 
 
@@ -195,6 +197,9 @@ def test_jobs_history(tmp_path):
     assert items[0]["error"] == "bad"
     assert items[0]["summary"] is None
     assert items[1]["summary"] is None
+    assert items[0]["created_at"] == newer.created_at
+    assert items[1]["created_at"] == older.created_at
+    assert datetime.fromisoformat(items[0]["created_at"]).tzinfo is not None
 
 
 def test_job_detail(tmp_path):

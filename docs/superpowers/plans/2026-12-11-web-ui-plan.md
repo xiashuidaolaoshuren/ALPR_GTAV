@@ -232,7 +232,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 - [x] **Do:** Add routes `POST/GET /api/jobs`, `GET/DELETE /api/jobs/{id}`, `POST .../cancel`, `.../events`, `.../video` (range), `summary.csv`, `plates.json`, `plates.csv`, with upload validation.
 - **Consumes:** `JobManager`, `EventLog`, `JobStore`.
-- **Produces:** the §5.5 HTTP contract and the JSON shapes consumed by the frontend and the static demo: `Job` (`id, status, phase, progress, settings, source_filename, video_info, warnings, error, summary`) and `TrackSummary`.
+- **Produces:** the §5.5 HTTP contract and the JSON shapes consumed by the frontend and the static demo: `Job` (`id, status, phase, progress, settings, source_filename, video_info, warnings, error, summary, created_at`) and `TrackSummary`. `created_at` is an ISO-8601 UTC timestamp (added for F5).
 - **Acceptance:**
   - Reject before queueing: unsupported extension, over 500 MB, or a file OpenCV cannot open (the server file is removed).
   - Client filenames are never used as paths.
@@ -315,9 +315,9 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### F5 — History page
 
-- [ ] **Do:** List jobs (newest first) with status and progress, open, and delete (confirm). Cancelled jobs show status and progress only.
-- **Consumes:** `GET /api/jobs`, `DELETE`.
-- **Acceptance:** Delete is unavailable for queued or running jobs; deleting refreshes the list; the empty state renders.
+- [x] **Do:** List jobs (newest first) with submitted time, status and progress, open, and delete (confirm). Cancelled jobs show status and progress only.
+- **Consumes:** `GET /api/jobs` (including `created_at`), `DELETE`.
+- **Acceptance:** Delete is unavailable for queued or running jobs; deleting refreshes the list; the empty state renders; rows show the submitted time; failed list and delete errors are shown; the list refreshes while a job is active.
 - **Blocked by:** F2
 - **Plan mode:** skip
 - **TDD suitable:** yes
@@ -438,3 +438,4 @@ Per subtask, obey **`TDD suitable`**: `yes` is strict test-driven-development; `
 | 2026-12-13 | T6 includes the agreed caught-up T7 cancellation cursor fix; no API or dependency change | equivalent (agreed) |
 | 2026-12-14 | T8 shares the queued job event log through worker claim so cancellation is observed; no API, wire format or dependency change | equivalent (agreed) |
 | 2026-12-16 | F1 is TDD partial (SPA fallback, mode routes); adds `server/app.py` SPA fallback and `.gitignore` exceptions to its files | material (agreed) |
+| 2026-12-17 | F5 adds `created_at` to the public `Job` shape (T8) so History can show Submitted; Duration, Tracks and Rerun are dropped | material (agreed) |
