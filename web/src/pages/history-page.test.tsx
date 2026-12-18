@@ -68,6 +68,27 @@ describe("HistoryPage list", () => {
   });
 });
 
+describe("HistoryPage status badges", () => {
+  it("shows each row's status as a toned badge", async () => {
+    vi.mocked(api.listJobs).mockResolvedValue([
+      job({ id: "d1", source_filename: "done.mp4", status: "done" }),
+      job({ id: "f1", source_filename: "failed.mp4", status: "failed", error: "bad" }),
+    ]);
+    renderHistory();
+
+    await screen.findByText("done.mp4");
+    const rows = screen.getAllByRole("row");
+    expect(within(rows[1]).getByText("Done").closest("[data-tone]")).toHaveAttribute(
+      "data-tone",
+      "ok",
+    );
+    expect(within(rows[2]).getByText("Failed").closest("[data-tone]")).toHaveAttribute(
+      "data-tone",
+      "danger",
+    );
+  });
+});
+
 describe("HistoryPage delete availability", () => {
   it("disables delete for queued and running jobs and says why", async () => {
     vi.mocked(api.listJobs).mockResolvedValue([
@@ -123,6 +144,31 @@ describe("HistoryPage delete confirmation", () => {
     expect(api.deleteJob).not.toHaveBeenCalled();
   });
 
+  it("moves focus into the confirmation and back to the row's delete button on cancel", async () => {
+    vi.mocked(api.listJobs).mockResolvedValue([job({ id: "d1", source_filename: "done.mp4" })]);
+    renderHistory();
+
+    const trigger = await screen.findByRole("button", { name: /delete done\.mp4/i });
+    fireEvent.click(trigger);
+    expect(screen.getByRole("button", { name: /^cancel$/i })).toHaveFocus();
+
+    fireEvent.click(screen.getByRole("button", { name: /^cancel$/i }));
+    expect(trigger).toHaveFocus();
+  });
+
+  it("closes the confirmation on Escape without deleting", async () => {
+    vi.mocked(api.listJobs).mockResolvedValue([job({ id: "d1", source_filename: "done.mp4" })]);
+    renderHistory();
+
+    fireEvent.click(await screen.findByRole("button", { name: /delete done\.mp4/i }));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(api.deleteJob).not.toHaveBeenCalled();
+  });
+
   it("shows the server message when delete is refused", async () => {
     vi.mocked(api.listJobs).mockResolvedValue([job({ id: "d1", source_filename: "done.mp4" })]);
     vi.mocked(api.deleteJob).mockRejectedValue(new ApiError(409, "Job is still running"));
@@ -171,6 +217,17 @@ describe("HistoryPage states", () => {
     vi.mocked(api.listJobs).mockResolvedValue([]);
     renderHistory();
     expect(await screen.findByText("No jobs yet")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /new job/i })).toHaveAttribute("href", "/");
+    const emptyCard = screen.getByText("No jobs yet").closest(".hx-empty") as HTMLElement;
+    expect(within(emptyCard).getByRole("link", { name: /new job/i })).toHaveAttribute("href", "/");
+  });
+});
+
+describe("HistoryPage header", () => {
+  it("offers a New job link in the page head when jobs exist", async () => {
+    vi.mocked(api.listJobs).mockResolvedValue([job({ id: "d1", source_filename: "done.mp4" })]);
+    renderHistory();
+
+    await screen.findByText("done.mp4");
+    expect(screen.getByRole("link", { name: "New job" })).toHaveAttribute("href", "/");
   });
 });

@@ -1,8 +1,9 @@
-import { Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { useDeleteJob, useJobs } from "@/api/hooks";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { toHistoryRow, type HistoryRow } from "@/pages/history/history-vm";
 import "@/pages/history/history.css";
@@ -14,6 +15,21 @@ export function HistoryPage() {
   const [pending, setPending] = useState<HistoryRow | null>(null);
   const rows = (jobs.data ?? []).map(toHistoryRow);
 
+  const returnFocus = useRef<HTMLElement | null>(null);
+  function closeDialog() {
+    setPending(null);
+    returnFocus.current?.focus();
+  }
+
+  useEffect(() => {
+    if (!pending) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeDialog();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [pending]);
+
   return (
     <section className="hx-page">
       <div className="hx-head">
@@ -23,6 +39,12 @@ export function HistoryPage() {
             All jobs on this machine, newest first. Results and exports stay until you delete a job.
           </p>
         </div>
+        <Button asChild>
+          <Link to="/">
+            <Plus aria-hidden="true" />
+            New job
+          </Link>
+        </Button>
       </div>
 
       {jobs.isPending && (
@@ -42,24 +64,42 @@ export function HistoryPage() {
       )}
 
       {pending && (
-        <div role="alertdialog" aria-modal="true" aria-label="Delete this job?" className="hx-card p-5">
-          <p className="text-sm">
-            <strong>{pending.fileName}</strong>
-            {pending.statusKind === "done" || pending.statusKind === "warning"
-              ? " and its outputs (results, annotated video, summary and per-frame exports) will be removed from this machine."
-              : " and its log will be removed from the history."}{" "}
-            The source video isn&apos;t affected. This can&apos;t be undone.
-          </p>
-          <div className="mt-4 flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setPending(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => del.mutate(pending.id, { onSettled: () => setPending(null) })}
-            >
-              Delete job
-            </Button>
+        <div className="hx-backdrop">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="hx-dialog-title"
+            aria-describedby="hx-dialog-body"
+            className="hx-dialog"
+          >
+            <div className="hx-dialog-head">
+              <span className="hx-dialog-icon" aria-hidden="true">
+                <Trash2 />
+              </span>
+              <div className="hx-dialog-text">
+                <h2 id="hx-dialog-title" className="hx-dialog-title">
+                  Delete this job?
+                </h2>
+                <p id="hx-dialog-body" className="hx-dialog-body">
+                  <strong>{pending.fileName}</strong>
+                  {pending.statusKind === "done" || pending.statusKind === "warning"
+                    ? " and its outputs (results, annotated video, summary and per-frame exports) will be removed from this machine."
+                    : " and its log will be removed from the history."}{" "}
+                  The source video isn&apos;t affected. This can&apos;t be undone.
+                </p>
+              </div>
+            </div>
+            <div className="hx-dialog-foot">
+              <Button variant="outline" autoFocus onClick={closeDialog}>
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={() => del.mutate(pending.id, { onSettled: () => setPending(null) })}
+              >
+                Delete job
+              </Button>
+            </div>
           </div>
         </div>
       )}
@@ -105,7 +145,7 @@ export function HistoryPage() {
                     <td className="hx-mono">{row.submitted}</td>
                     <td>
                       <div className="hx-status">
-                        <span>{row.statusLabel}</span>
+                        <StatusBadge kind={row.statusKind} />
                         {row.detail !== null && <span className="hx-detail">{row.detail}</span>}
                       </div>
                     </td>
@@ -122,14 +162,17 @@ export function HistoryPage() {
                           variant="ghost"
                           size="icon-sm"
                           disabled={!row.canDelete}
-                          onClick={() => setPending(row)}
+                          onClick={(event) => {
+                            returnFocus.current = event.currentTarget;
+                            setPending(row);
+                          }}
                           aria-label={`Delete ${row.fileName}`}
                           title={row.deleteBlockedReason ?? "Delete job"}
                         >
                           <Trash2 />
                         </Button>
                         {row.deleteBlockedReason && (
-                          <span className="hx-reason">{row.deleteBlockedReason}</span>
+                          <span className="sr-only">{row.deleteBlockedReason}</span>
                         )}
                       </div>
                     </td>
