@@ -24,20 +24,22 @@ export function sectionTitle(pathname: string): string {
 export function LiveLayout() {
   const { pathname } = useLocation();
   return (
-    <div className="grid min-h-screen grid-cols-1 md:grid-cols-[var(--sidebar-w)_minmax(0,1fr)]">
+    <div className="grid min-h-screen grid-cols-1 max-[899px]:grid-rows-[auto_minmax(0,1fr)] min-[900px]:grid-cols-[var(--sidebar-w)_minmax(0,1fr)]">
       <aside
         aria-label="Primary"
-        className="flex flex-col gap-4 border-b border-border bg-sidebar p-4 md:border-r md:border-b-0"
+        className="flex flex-col gap-4 border-b border-border bg-sidebar p-4 max-[899px]:flex-row max-[899px]:flex-wrap max-[899px]:items-center max-[899px]:gap-2 max-[899px]:px-3 max-[899px]:py-2 min-[900px]:sticky min-[900px]:top-0 min-[900px]:h-screen min-[900px]:border-r min-[900px]:border-b-0 min-[900px]:px-3"
       >
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 px-2 pt-1 pb-2 max-[899px]:p-0">
           <Brand className="text-foreground" />
           <div className="flex flex-col leading-tight">
             <span className="font-semibold">ALPR</span>
-            <span className="text-xs text-muted-foreground">Local plate recognition</span>
+            <span className="text-xs text-muted-foreground max-[899px]:hidden">
+              Local plate recognition
+            </span>
           </div>
         </div>
-        <nav aria-label="Main">
-          <ul className="flex flex-wrap gap-1">
+        <nav aria-label="Main" className="max-[899px]:flex-1">
+          <ul className="grid gap-0.5 max-[899px]:flex max-[899px]:flex-wrap max-[899px]:gap-1">
             {NAV.map(({ to, label, icon: Icon, end }) => (
               <li key={to}>
                 <NavLink
@@ -45,12 +47,12 @@ export function LiveLayout() {
                   end={end}
                   className={({ isActive }) =>
                     cn(
-                      "flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-accent",
-                      isActive && "bg-accent font-medium",
+                      "flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium hover:bg-accent",
+                      isActive && "bg-accent",
                     )
                   }
                 >
-                  <Icon aria-hidden="true" className="size-4" />
+                  <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
                   <span>{label}</span>
                 </NavLink>
               </li>
@@ -59,7 +61,7 @@ export function LiveLayout() {
         </nav>
       </aside>
       <div className="flex min-w-0 flex-col">
-        <header className="flex h-[var(--topbar-h)] items-center justify-between gap-2 border-b border-border px-4">
+        <header className="sticky top-0 z-30 flex min-h-[var(--topbar-h)] items-center justify-between gap-2 border-b border-border bg-background/90 px-6 py-2 backdrop-blur max-[899px]:px-4">
           <nav aria-label="Breadcrumb" className="min-w-0 truncate text-sm text-muted-foreground">
             {sectionTitle(pathname)}
           </nav>
@@ -67,7 +69,11 @@ export function LiveLayout() {
             <ThemeToggle />
           </div>
         </header>
-        <main id="view" tabIndex={-1} className="min-w-0 flex-1 p-6">
+        <main
+          id="view"
+          tabIndex={-1}
+          className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-8 pt-6 pb-28 max-[899px]:px-4 max-[899px]:pt-4"
+        >
           <Outlet />
         </main>
       </div>

@@ -291,6 +291,8 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
   - Cancel confirms that partial results are discarded.
   - A device fallback warning is visible.
   - On `done`, the page renders the results view (F4).
+  - The Job header shows a status badge; a done or failed or cancelled job offers no Cancel; a done job shows stat cards (tracks, frames, video length) instead of the progress block.
+  - New job shows a file card after a choice, accepts a dropped file, and the start helper says why Start is disabled.
 - **Blocked by:** F2, F4 (for the done state; stub with a placeholder until then)
 - **Plan mode:** medium (named unknown: component structure for the dynamic settings form)
 - **TDD suitable:** partial (state logic, finalizing and cancel are test-first; layout and styling are checked manually)
@@ -317,7 +319,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 - [x] **Do:** List jobs (newest first) with submitted time, status and progress, open, and delete (confirm). Cancelled jobs show status and progress only.
 - **Consumes:** `GET /api/jobs` (including `created_at`), `DELETE`.
-- **Acceptance:** Delete is unavailable for queued or running jobs; deleting refreshes the list; the empty state renders; rows show the submitted time; failed list and delete errors are shown; the list refreshes while a job is active.
+- **Acceptance:** Delete is unavailable for queued or running jobs; deleting refreshes the list; the empty state renders; rows show the submitted time; failed list and delete errors are shown; the list refreshes while a job is active. Status uses the shared badge; Escape closes the delete dialog and focus returns to its trigger.
 - **Blocked by:** F2
 - **Plan mode:** skip
 - **TDD suitable:** yes
@@ -439,3 +441,4 @@ Per subtask, obey **`TDD suitable`**: `yes` is strict test-driven-development; `
 | 2026-12-14 | T8 shares the queued job event log through worker claim so cancellation is observed; no API, wire format or dependency change | equivalent (agreed) |
 | 2026-12-16 | F1 is TDD partial (SPA fallback, mode routes); adds `server/app.py` SPA fallback and `.gitignore` exceptions to its files | material (agreed) |
 | 2026-12-17 | F5 adds `created_at` to the public `Job` shape (T8) so History can show Submitted; Duration, Tracks and Rerun are dropped | material (agreed) |
+| 2026-12-18 | Visual alignment with the OpenDesign prototype: F1 shell layout (900px breakpoint), F3 Job and New job states, F5 status badges, header New job link and Escape-to-close delete dialog; no interface or API change | equivalent (agreed) |
