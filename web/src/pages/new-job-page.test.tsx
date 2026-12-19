@@ -1,24 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { api, ApiError } from "@/api/client";
-import type { SettingsCatalog } from "@/api/types";
+import type { HealthReport, SettingsCatalog } from "@/api/types";
 import { NewJobPage } from "@/pages/new-job-page";
-
-vi.mock("@/api/client", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/api/client")>();
-  return {
-    ...actual,
-    api: {
-      ...actual.api,
-      settings: vi.fn(),
-      health: vi.fn(),
-      submitJob: vi.fn(),
-    },
-  };
-});
+import { jsonResponse, stubFetch, type FetchHandler } from "@/test/fetch";
 
 const catalog: SettingsCatalog = {
   basic: [
@@ -33,6 +20,27 @@ const catalog: SettingsCatalog = {
   ],
 };
 
+const healthyHealth: HealthReport = {
+  status: "ok",
+  models: { video_detector: true, image_detector: true, ocr: true },
+  devices: { detection: "cuda", ocr: "cuda" },
+  warnings: [],
+  ffmpeg_available: true,
+  busy: false,
+};
+
+function stubNewJobRoutes({
+  health = healthyHealth,
+  submit,
+}: { health?: typeof healthyHealth; submit?: FetchHandler } = {}) {
+  const routes: Record<string, FetchHandler> = {
+    "GET /api/settings": () => jsonResponse(200, catalog),
+    "GET /api/health": () => jsonResponse(200, health),
+  };
+  if (submit) routes["POST /api/jobs"] = submit;
+  return stubFetch(routes);
+}
+
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -45,19 +53,8 @@ function renderPage() {
 }
 
 describe("NewJobPage settings", () => {
-  beforeEach(() => {
-    vi.mocked(api.settings).mockResolvedValue(catalog);
-    vi.mocked(api.health).mockResolvedValue({
-      status: "ok",
-      models: { video_detector: true, image_detector: true, ocr: true },
-      devices: { detection: "cuda", ocr: "cuda" },
-      warnings: [],
-      ffmpeg_available: true,
-      busy: false,
-    });
-  });
-
   it("renders the four basic controls and the advanced keys the catalog declares", async () => {
+    stubNewJobRoutes();
     renderPage();
 
     expect(await screen.findByLabelText("Detection confidence threshold")).toBeInTheDocument();
@@ -73,20 +70,8 @@ describe("NewJobPage settings", () => {
 });
 
 describe("NewJobPage upload check", () => {
-  beforeEach(() => {
-    vi.mocked(api.settings).mockResolvedValue(catalog);
-    vi.mocked(api.health).mockResolvedValue({
-      status: "ok",
-      models: { video_detector: true, image_detector: true, ocr: true },
-      devices: { detection: "cuda", ocr: "cuda" },
-      warnings: [],
-      ffmpeg_available: true,
-      busy: false,
-    });
-    vi.mocked(api.submitJob).mockClear();
-  });
-
   it("shows the type error for an unsupported file and never uploads it", async () => {
+    const calls = stubNewJobRoutes();
     renderPage();
     await screen.findByLabelText("Detection confidence threshold");
 
@@ -95,24 +80,14 @@ describe("NewJobPage upload check", () => {
     fireEvent.change(input, { target: { files: [webm] } });
 
     expect(await screen.findByText(/Unsupported file type/)).toBeInTheDocument();
-    expect(api.submitJob).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Start job" })).toBeDisabled();
+    expect(calls.filter((call) => call.method === "POST")).toEqual([]);
   });
 });
 
 describe("NewJobPage file card", () => {
-  beforeEach(() => {
-    vi.mocked(api.settings).mockResolvedValue(catalog);
-    vi.mocked(api.health).mockResolvedValue({
-      status: "ok",
-      models: { video_detector: true, image_detector: true, ocr: true },
-      devices: { detection: "cuda", ocr: "cuda" },
-      warnings: [],
-      ffmpeg_available: true,
-      busy: false,
-    });
-  });
-
   it("shows the chosen file's name and size with a Remove button, not a plain line", async () => {
+    stubNewJobRoutes();
     renderPage();
     await screen.findByLabelText("Detection confidence threshold");
 
@@ -127,19 +102,8 @@ describe("NewJobPage file card", () => {
 });
 
 describe("NewJobPage start helper", () => {
-  beforeEach(() => {
-    vi.mocked(api.settings).mockResolvedValue(catalog);
-    vi.mocked(api.health).mockResolvedValue({
-      status: "ok",
-      models: { video_detector: true, image_detector: true, ocr: true },
-      devices: { detection: "cuda", ocr: "cuda" },
-      warnings: [],
-      ffmpeg_available: true,
-      busy: false,
-    });
-  });
-
   it("says what to do next, or that the video stays local when ready", async () => {
+    stubNewJobRoutes();
     renderPage();
     await screen.findByLabelText("Detection confidence threshold");
     expect(screen.getByText("Choose a video to start.")).toBeInTheDocument();
@@ -155,19 +119,8 @@ describe("NewJobPage start helper", () => {
 });
 
 describe("NewJobPage remove", () => {
-  beforeEach(() => {
-    vi.mocked(api.settings).mockResolvedValue(catalog);
-    vi.mocked(api.health).mockResolvedValue({
-      status: "ok",
-      models: { video_detector: true, image_detector: true, ocr: true },
-      devices: { detection: "cuda", ocr: "cuda" },
-      warnings: [],
-      ffmpeg_available: true,
-      busy: false,
-    });
-  });
-
   it("clears the chosen file and disables Start again", async () => {
+    stubNewJobRoutes();
     renderPage();
     await screen.findByLabelText("Detection confidence threshold");
 
@@ -181,19 +134,8 @@ describe("NewJobPage remove", () => {
 });
 
 describe("NewJobPage drop", () => {
-  beforeEach(() => {
-    vi.mocked(api.settings).mockResolvedValue(catalog);
-    vi.mocked(api.health).mockResolvedValue({
-      status: "ok",
-      models: { video_detector: true, image_detector: true, ocr: true },
-      devices: { detection: "cuda", ocr: "cuda" },
-      warnings: [],
-      ffmpeg_available: true,
-      busy: false,
-    });
-  });
-
   it("selects a dropped video and rejects an unsupported dropped file", async () => {
+    stubNewJobRoutes();
     renderPage();
     await screen.findByLabelText("Detection confidence threshold");
     const zone = screen.getByRole("group", { name: "Source video" });
@@ -212,21 +154,10 @@ describe("NewJobPage drop", () => {
 });
 
 describe("NewJobPage start", () => {
-  beforeEach(() => {
-    vi.mocked(api.settings).mockResolvedValue(catalog);
-    vi.mocked(api.health).mockResolvedValue({
-      status: "ok",
-      models: { video_detector: true, image_detector: true, ocr: true },
-      devices: { detection: "cuda", ocr: "cuda" },
-      warnings: [],
-      ffmpeg_available: true,
-      busy: false,
-    });
-    vi.mocked(api.submitJob).mockReset();
-    vi.mocked(api.submitJob).mockResolvedValue({ id: "j42" } as never);
-  });
-
   it("posts the chosen file with only the changed settings and opens the new job", async () => {
+    const calls = stubNewJobRoutes({
+      submit: () => jsonResponse(202, { id: "j42" }),
+    });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
@@ -246,24 +177,21 @@ describe("NewJobPage start", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start job" }));
 
     expect(await screen.findByText("Opened job page")).toBeInTheDocument();
-    expect(api.submitJob).toHaveBeenCalledWith(mp4, { "tracking.ocr_interval": 12 });
+    const posts = calls.filter((call) => call.method === "POST");
+    expect(posts).toHaveLength(1);
+    expect(posts[0].path).toBe("/api/jobs");
+    const body = posts[0].init?.body as FormData;
+    const uploaded = body.get("file") as File;
+    expect(uploaded.name).toBe("clip.mp4");
+    expect(JSON.parse(body.get("settings") as string)).toEqual({ "tracking.ocr_interval": 12 });
   });
 });
 
 describe("NewJobPage server rejection", () => {
   it("shows the server's rejection message and stays on the form", async () => {
-    vi.mocked(api.settings).mockResolvedValue(catalog);
-    vi.mocked(api.health).mockResolvedValue({
-      status: "ok",
-      models: { video_detector: true, image_detector: true, ocr: true },
-      devices: { detection: "cuda", ocr: "cuda" },
-      warnings: [],
-      ffmpeg_available: true,
-      busy: false,
+    const calls = stubNewJobRoutes({
+      submit: () => jsonResponse(413, { detail: "Video exceeds 500 MB limit" }),
     });
-    vi.mocked(api.submitJob).mockRejectedValue(
-      new ApiError(413, "Video exceeds 500 MB limit"),
-    );
     renderPage();
     await screen.findByLabelText("Detection confidence threshold");
 
@@ -273,19 +201,18 @@ describe("NewJobPage server rejection", () => {
 
     expect(await screen.findByText("Video exceeds 500 MB limit")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start job" })).toBeInTheDocument();
+    expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
   });
 });
 
 describe("NewJobPage devices", () => {
   it("shows the devices the server reports, read-only, with its warnings", async () => {
-    vi.mocked(api.settings).mockResolvedValue(catalog);
-    vi.mocked(api.health).mockResolvedValue({
-      status: "ok",
-      models: { video_detector: true, image_detector: true, ocr: true },
-      devices: { detection: "cuda", ocr: "cpu" },
-      warnings: ["OCR is running on the CPU; recognition will be slower."],
-      ffmpeg_available: true,
-      busy: false,
+    stubNewJobRoutes({
+      health: {
+        ...healthyHealth,
+        devices: { detection: "cuda", ocr: "cpu" },
+        warnings: ["OCR is running on the CPU; recognition will be slower."],
+      },
     });
     renderPage();
 
@@ -297,16 +224,7 @@ describe("NewJobPage devices", () => {
 
 describe("NewJobPage local validation", () => {
   it("blocks Start when a value is out of range and names the field", async () => {
-    vi.mocked(api.settings).mockResolvedValue(catalog);
-    vi.mocked(api.health).mockResolvedValue({
-      status: "ok",
-      models: { video_detector: true, image_detector: true, ocr: true },
-      devices: { detection: "cuda", ocr: "cuda" },
-      warnings: [],
-      ffmpeg_available: true,
-      busy: false,
-    });
-    vi.mocked(api.submitJob).mockClear();
+    const calls = stubNewJobRoutes();
     renderPage();
     await screen.findByLabelText("OCR interval");
 
@@ -316,7 +234,7 @@ describe("NewJobPage local validation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start job" }));
     await new Promise((resolve) => setTimeout(resolve, 20));
 
-    expect(api.submitJob).not.toHaveBeenCalled();
+    expect(calls.filter((call) => call.method === "POST")).toEqual([]);
     expect(screen.getByText("Must be at least 1.")).toBeInTheDocument();
   });
 });

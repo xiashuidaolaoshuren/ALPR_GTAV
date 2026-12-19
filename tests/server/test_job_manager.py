@@ -715,12 +715,14 @@ def test_cancel_cutoff(tmp_path):
         manager.cancel(last.id)
         permit.set()
         wait_until(lambda: manager.get(last.id).status == "cancelled")
-        assert pipeline.order == [("last", 1), ("last", 2)]
         records = manager.events(last.id).replay(0)
         assert [record["type"] for record in records] == ["progress", "progress", "done"]
         assert records[-1]["data"] == {"status": "cancelled"}
 
+        # The next job may already be running when cancellation becomes visible.
+        # Check the shared frame order once the second job is held in finalization.
         assert finalizing_seen.wait(timeout=5)
+        assert pipeline.order == [("last", 1), ("last", 2), ("final", 1), ("final", 2)]
         assert manager.get(final.id).phase == "finalizing"
         with pytest.raises(JobConflict):
             manager.cancel(final.id)

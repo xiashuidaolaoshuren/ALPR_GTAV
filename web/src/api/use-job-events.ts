@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { initialJobEvents, reduceJobEvent, type JobEventState } from "@/api/events";
+import { jobKey, jobsKey } from "@/api/job-keys";
 import type { JobEvent, JobEventType } from "@/api/types";
 
 const EVENT_TYPES: JobEventType[] = ["progress", "plate", "log", "done", "error"];
@@ -35,8 +36,8 @@ export function useJobEvents(jobId: string) {
         if (TERMINAL_TYPES.includes(type)) {
           // The summary only arrives through GET /api/jobs/{id}, so refresh it.
           source.close();
-          void queryClient.invalidateQueries({ queryKey: ["job", jobId] });
-          void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+          void queryClient.invalidateQueries({ queryKey: jobKey(jobId) });
+          void queryClient.invalidateQueries({ queryKey: jobsKey });
         }
       };
       source.addEventListener(type, listener);

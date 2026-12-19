@@ -1,14 +1,12 @@
 import type { JobPhase, JobStatus } from "@/api/types";
+import { jobLifecycle } from "@/lib/job-status";
 
 export type JobView = "queued" | "processing" | "finalizing" | "done" | "failed" | "cancelled";
 
 /** One branch point for the Job page: finalizing is separate from 100% frames. */
 export function jobViewState(input: { status: JobStatus; phase: JobPhase | null }): JobView {
-  if (input.status === "queued") return "queued";
-  if (input.status === "running") {
-    return input.phase === "finalizing" ? "finalizing" : "processing";
-  }
-  return input.status;
+  const lifecycle = jobLifecycle(input.status, input.phase);
+  return lifecycle === "running" ? "processing" : lifecycle;
 }
 
 /** Cancel is offered only while frames are still being processed. */

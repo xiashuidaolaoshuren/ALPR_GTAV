@@ -2,12 +2,12 @@ import { useRef, useState, type KeyboardEvent } from "react";
 
 import { DownloadMenu } from "@/components/results/download-menu";
 import type { ResultsSource } from "@/components/results/results-source";
-import { toVm, type ResultRow } from "@/components/results/results-vm";
+import { toResultsViewModel, type ResultRow } from "@/components/results/results-vm";
 import "@/components/results/results.css";
 
 /** Shared Results view for a finished job: recognized tracks plus the annotated video. */
 export function ResultsView({ source }: { source: ResultsSource }) {
-  const vm = toVm(source.job);
+  const vm = toResultsViewModel(source.job);
   const videoRef = useRef<HTMLVideoElement>(null);
   const rowRefs = useRef<Map<number, HTMLTableRowElement>>(new Map());
   const [selected, setSelected] = useState<number | null>(null);

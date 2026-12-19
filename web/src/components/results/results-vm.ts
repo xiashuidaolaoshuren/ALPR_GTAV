@@ -18,7 +18,7 @@ export interface ResultsVm {
 }
 
 /** Map a finished job to the Results view-model. Times are seconds at the video's fps. */
-export function toVm(job: Job): ResultsVm {
+export function toResultsViewModel(job: Job): ResultsVm {
   const fps = job.video_info?.fps ?? 0;
   const toSec = (frame: number) => (fps > 0 ? frame / fps : 0);
   const summary = job.summary ?? [];

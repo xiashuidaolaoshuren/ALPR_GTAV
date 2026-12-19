@@ -24,13 +24,11 @@ describe("toHistoryRow", () => {
   it("shows a warning status for a done job that has warnings", () => {
     const row = toHistoryRow(job({ status: "done", warnings: ["Video may not play in browsers."] }));
     expect(row.statusKind).toBe("warning");
-    expect(row.statusLabel).toBe("Done with warning");
   });
 
   it("shows a plain done status for a done job with no warnings", () => {
     const row = toHistoryRow(job({ status: "done", warnings: [] }));
     expect(row.statusKind).toBe("done");
-    expect(row.statusLabel).toBe("Done");
   });
 
   it("shows a percent detail for a running job and blocks its delete", () => {

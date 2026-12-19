@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
+import { jobKey, jobsKey } from "@/api/job-keys";
 import type { Job } from "@/api/types";
 
 const ACTIVE_POLL_MS = 2000;
@@ -34,7 +35,7 @@ export function jobsRefetchInterval(jobs: Pick<Job, "status">[] | undefined): nu
 
 export function useJobs() {
   return useQuery({
-    queryKey: ["jobs"],
+    queryKey: jobsKey,
     queryFn: api.listJobs,
     refetchInterval: (query) => jobsRefetchInterval(query.state.data),
   });
@@ -46,7 +47,7 @@ export function useSubmitJob() {
   return useMutation({
     mutationFn: ({ file, settings }: { file: File; settings: Record<string, unknown> }) =>
       api.submitJob(file, settings),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["jobs"] }),
+    onSuccess: () => client.invalidateQueries({ queryKey: jobsKey }),
   });
 }
 
@@ -55,7 +56,7 @@ export function useDeleteJob() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.deleteJob(id),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["jobs"] }),
+    onSuccess: () => client.invalidateQueries({ queryKey: jobsKey }),
   });
 }
 
@@ -65,15 +66,15 @@ export function useCancelJob(id: string) {
   return useMutation({
     mutationFn: () => api.cancelJob(id),
     onSuccess: (job) => {
-      client.setQueryData(["job", id], job);
-      void client.invalidateQueries({ queryKey: ["jobs"] });
+      client.setQueryData(jobKey(id), job);
+      void client.invalidateQueries({ queryKey: jobsKey });
     },
   });
 }
 
 export function useJob(id: string) {
   return useQuery({
-    queryKey: ["job", id],
+    queryKey: jobKey(id),
     queryFn: () => api.getJob(id),
     refetchInterval: (query) => jobRefetchInterval(query.state.data),
   });

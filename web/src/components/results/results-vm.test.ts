@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Job, TrackSummary } from "@/api/types";
-import { toVm } from "@/components/results/results-vm";
+import { toResultsViewModel } from "@/components/results/results-vm";
 
 function doneJob(summary: TrackSummary[], overrides: Partial<Job> = {}): Job {
   return {
@@ -20,9 +20,9 @@ function doneJob(summary: TrackSummary[], overrides: Partial<Job> = {}): Job {
   };
 }
 
-describe("toVm", () => {
+describe("toResultsViewModel", () => {
   it("maps best and first frames to seconds using the video fps", () => {
-    const vm = toVm(
+    const vm = toResultsViewModel(
       doneJob([
         { track_id: 1, text: "48KTR219", confidence: 0.973, first_frame: 30, best_frame: 90 },
       ]),
@@ -39,7 +39,7 @@ describe("toVm", () => {
   });
 
   it("keeps duplicate plate text as separate rows that name each other", () => {
-    const vm = toVm(
+    const vm = toResultsViewModel(
       doneJob([
         { track_id: 1, text: "48KTR219", confidence: 0.9, first_frame: 0, best_frame: 10 },
         { track_id: 4, text: "48KTR219", confidence: 0.8, first_frame: 40, best_frame: 50 },

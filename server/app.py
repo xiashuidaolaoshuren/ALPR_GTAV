@@ -30,10 +30,33 @@ class SPAStaticFiles(StaticFiles):
 
     A missing path falls back only when it is outside ``api/`` and has no file
     suffix, so unknown API paths and missing assets still return 404.
+
+    Example:
+        Mounted at ``/`` so browser routes such as ``/jobs/abc`` resolve to the
+        SPA shell while requests under ``/api`` remain handled by the API.
     """
 
     async def get_response(self, path: str, scope: Scope) -> Response:
-        """Return the static response, or the app shell for a client-side route."""
+        """Return the static response, or the app shell for a client-side route.
+
+        Args:
+            path: Requested path relative to the static mount.
+            scope: ASGI scope for the incoming request.
+
+        Returns:
+            The matching static file response, or ``index.html`` when a
+            non-API path without a file suffix is not found.
+
+        Raises:
+            HTTPException: Propagates non-404 resolution errors, and keeps
+                unknown ``api`` paths, missing assets, and a missing
+                ``index.html`` as 404 responses.
+
+        Example:
+            >>> # GET /jobs/abc -> 200 with index.html
+            >>> # GET /api/nope -> 404
+            >>> # GET /assets/gone.js -> 404
+        """
         try:
             return await super().get_response(path, scope)
         except HTTPException as exc:

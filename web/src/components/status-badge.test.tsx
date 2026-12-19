@@ -2,10 +2,10 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { StatusBadge } from "@/components/status-badge";
-import type { HistoryStatusKind } from "@/pages/history/history-vm";
+import type { JobStatusKind } from "@/lib/job-status";
 
 describe("StatusBadge", () => {
-  it.each<[HistoryStatusKind, string, string]>([
+  it.each<[JobStatusKind, string, string]>([
     ["queued", "Queued", "muted"],
     ["cancelled", "Cancelled", "muted"],
     ["running", "Running", "info"],

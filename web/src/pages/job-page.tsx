@@ -7,7 +7,8 @@ import { useJobEvents } from "@/api/use-job-events";
 import { StatusBadge } from "@/components/status-badge";
 import { ResultsView } from "@/components/results/results-view";
 import { apiSource } from "@/components/results/results-source";
-import { formatSubmitted, statusKindOf } from "@/pages/history/history-vm";
+import { statusKindOf } from "@/lib/job-status";
+import { formatSubmitted } from "@/pages/history/history-vm";
 import { canCancel, jobViewState } from "@/pages/job/job-view-state";
 import { toJobStats } from "@/pages/job/job-stats";
 

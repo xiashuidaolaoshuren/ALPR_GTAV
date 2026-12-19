@@ -1,11 +1,11 @@
 import { AlertTriangle, CheckCircle2, CircleAlert, CircleSlash, Loader2, Clock } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import type { HistoryStatusKind } from "@/pages/history/history-vm";
+import type { JobStatusKind } from "@/lib/job-status";
 
 type Tone = "muted" | "info" | "ok" | "warn" | "danger";
 
-const BADGE: Record<HistoryStatusKind, { label: string; tone: Tone; icon: typeof Clock }> = {
+const BADGE: Record<JobStatusKind, { label: string; tone: Tone; icon: typeof Clock }> = {
   queued: { label: "Queued", tone: "muted", icon: Clock },
   running: { label: "Running", tone: "info", icon: Loader2 },
   finalizing: { label: "Finalizing", tone: "info", icon: Loader2 },
@@ -24,7 +24,7 @@ const TONE_CLASS: Record<Tone, string> = {
 };
 
 /** Status pill shared by History rows and the Job header. */
-export function StatusBadge({ kind }: { kind: HistoryStatusKind }) {
+export function StatusBadge({ kind }: { kind: JobStatusKind }) {
   const { label, tone, icon: Icon } = BADGE[kind];
   return (
     <span
