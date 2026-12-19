@@ -94,6 +94,42 @@ describe("ResultsView downloads", () => {
       "href",
       "/api/jobs/j1/video",
     );
+    expect(screen.getByRole("menuitem", { name: /annotated video/i })).toHaveAttribute(
+      "download",
+      "annotated.mp4",
+    );
+  });
+
+  it("names the API video download after the recorded output format", () => {
+    const baseJob = source(TRACKS).job;
+    const avi = render(
+      <ResultsView
+        source={apiSource({
+          ...baseJob,
+          video_info: { fps: 30, width: 1280, height: 720, total_frames: 300, output: "annotated.avi" },
+          warnings: ["Video may not play in browsers; download it to view."],
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /download/i }));
+    const aviVideo = screen.getByRole("menuitem", { name: /annotated video/i });
+    expect(aviVideo).toHaveAttribute("href", "/api/jobs/j1/video");
+    expect(aviVideo).toHaveAttribute("download", "annotated.avi");
+    avi.unmount();
+
+    render(
+      <ResultsView
+        source={apiSource({
+          ...baseJob,
+          video_info: { fps: 30, width: 1280, height: 720, total_frames: 300, output: "annotated.avi" },
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /download/i }));
+    expect(screen.getByRole("menuitem", { name: /annotated video/i })).toHaveAttribute(
+      "download",
+      "annotated.avi",
+    );
   });
 
   it("disables the video download when the job has no video", () => {
@@ -108,6 +144,7 @@ describe("ResultsView downloads", () => {
     const video = screen.getByRole("menuitem", { name: /annotated video/i });
     expect(video).toHaveAttribute("aria-disabled", "true");
     expect(video).not.toHaveAttribute("href");
+    expect(video).not.toHaveAttribute("download");
   });
 });
 
@@ -141,6 +178,40 @@ describe("ResultsView source parity", () => {
       "src",
       "/samples/j1/annotated.mp4",
     );
+  });
+
+  it("uses the recorded basename for static AVI playback and download", () => {
+    const job = source(TRACKS, {
+      video_info: { fps: 30, width: 1280, height: 720, total_frames: 300, output: "annotated.avi" },
+      warnings: ["Video may not play in browsers; download it to view."],
+    }).job;
+    const view = render(<ResultsView source={staticSource(job, "/samples")} />);
+
+    expect(view.container.querySelector("video")).toHaveAttribute(
+      "src",
+      "/samples/j1/annotated.avi",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /download/i }));
+    const video = screen.getByRole("menuitem", { name: /annotated video/i });
+    expect(video).toHaveAttribute("href", "/samples/j1/annotated.avi");
+    expect(video).toHaveAttribute("download", "annotated.avi");
+  });
+
+  it("builds no static video URL when the job has no recorded output", () => {
+    const job = source(TRACKS, {
+      video_info: { fps: 30, width: 1280, height: 720, total_frames: 300, output: null },
+      warnings: ["Video could not be encoded."],
+    }).job;
+    const frozen = staticSource(job, "/samples");
+
+    expect(frozen.urls.video).toBe("");
+    expect(frozen.urls.summaryCsv).toBe("/samples/j1/summary.csv");
+    const view = render(<ResultsView source={frozen} />);
+    expect(view.container.querySelector("video")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /download/i }));
+    const video = screen.getByRole("menuitem", { name: /annotated video/i });
+    expect(video).toHaveAttribute("aria-disabled", "true");
+    expect(video).not.toHaveAttribute("href");
   });
 });
 

@@ -32,6 +32,7 @@ export function DownloadMenu({ source, hasVideo }: { source: ResultsSource; hasV
       document.removeEventListener("mousedown", onPointerDown);
     };
   }, [open]);
+  const videoFilename = source.job.video_info?.output ?? "";
   const entries: MenuEntry[] = [
     { label: "Summary CSV", href: source.urls.summaryCsv, filename: "summary.csv" },
     { label: "Detailed per-frame JSON", href: source.urls.platesJson, filename: "plates.json" },
@@ -39,7 +40,7 @@ export function DownloadMenu({ source, hasVideo }: { source: ResultsSource; hasV
     {
       label: "Annotated video",
       href: hasVideo ? source.urls.video : null,
-      filename: "annotated.mp4",
+      filename: videoFilename,
     },
   ];
 

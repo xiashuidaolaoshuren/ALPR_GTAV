@@ -15,6 +15,17 @@ const UPLOAD_ERRORS = {
   size: `File is too large. The limit is ${MAX_UPLOAD_BYTES / 1_000_000} MB.`,
 } as const;
 
+type StartBlock = "submitting" | "missing-file" | "settings-loading" | "settings-error" | "invalid";
+
+const START_HELPER: Record<StartBlock | "ready", string> = {
+  submitting: "Starting your job…",
+  "missing-file": "Choose a video to start.",
+  "settings-loading": "Loading settings before you can start.",
+  "settings-error": "Settings couldn't be loaded, so Start is unavailable.",
+  invalid: "Fix the setting marked in red to start.",
+  ready: "Your video stays on this machine.",
+};
+
 /** New job page: choose or drop a video, review settings, then start the job. */
 export function NewJobPage() {
   const settings = useSettings();
@@ -50,6 +61,18 @@ export function NewJobPage() {
   }
 
   const hasErrors = Object.keys(errors).length > 0;
+  const blocker: StartBlock | null = submit.isPending
+    ? "submitting"
+    : !file
+      ? "missing-file"
+      : settings.isPending
+        ? "settings-loading"
+        : settings.isError
+          ? "settings-error"
+          : hasErrors
+            ? "invalid"
+            : null;
+  const helperText = START_HELPER[blocker ?? "ready"];
 
   return (
     <section className="flex flex-col gap-6">
@@ -152,18 +175,12 @@ export function NewJobPage() {
           )}
 
           <div className="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-card px-5 py-4">
-            <p className="min-w-[260px] flex-1 text-sm text-muted-foreground">
-              {!file
-                ? "Choose a video to start."
-                : hasErrors
-                  ? "Fix the setting marked in red to start."
-                  : "Your video stays on this machine."}
-            </p>
+            <p className="min-w-[260px] flex-1 text-sm text-muted-foreground">{helperText}</p>
             <button
               type="button"
-              disabled={!file || !catalog || submit.isPending || hasErrors}
+              disabled={blocker !== null}
               onClick={() => {
-                if (!file || !catalog || hasErrors) return;
+                if (blocker !== null || !file || !catalog) return;
                 submit.mutate(
                   { file, settings: buildOverrides(catalog, current) },
                   { onSuccess: (job) => navigate(`/jobs/${job.id}`) },

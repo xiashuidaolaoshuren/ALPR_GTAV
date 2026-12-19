@@ -15,10 +15,11 @@ export interface ResultsSource {
 /** Results for a sample shipped with the static demo: `<base>/<job id>/<file>`. */
 export function staticSource(job: Job, base: string): ResultsSource {
   const folder = `${base.replace(/\/$/, "")}/${job.id}`;
+  const output = job.video_info?.output;
   return {
     job,
     urls: {
-      video: `${folder}/annotated.mp4`,
+      video: output ? `${folder}/${output}` : "",
       summaryCsv: `${folder}/summary.csv`,
       platesJson: `${folder}/plates.json`,
       platesCsv: `${folder}/plates.csv`,

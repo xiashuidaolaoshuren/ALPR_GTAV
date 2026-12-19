@@ -290,6 +290,15 @@ def test_job_detail_live(tmp_path):
                 assert payload["progress"]["fps"] > 0
                 assert payload["summary"] is None
                 assert payload["video_info"] is None
+
+                listing = client.get("/api/jobs")
+                assert listing.status_code == 200
+                listed = next(item for item in listing.json() if item["id"] == job.id)
+                assert set(listed) == PUBLIC_JOB_KEYS
+                assert listed["status"] == "running"
+                assert listed["phase"] == "processing"
+                assert listed["progress"] == payload["progress"]
+                assert listed["summary"] is None
                 release.set()
                 wait_until(lambda: app.state.job_manager.get(job.id).status == "done")
             finally:

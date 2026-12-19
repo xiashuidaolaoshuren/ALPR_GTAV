@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 
@@ -116,6 +116,50 @@ describe("NewJobPage start helper", () => {
     fireEvent.change(screen.getByLabelText("OCR interval"), { target: { value: "12" } });
     expect(screen.getByText("Your video stays on this machine.")).toBeInTheDocument();
   });
+
+  it("says settings are loading after a file is chosen, then ready once they arrive", async () => {
+    let resolveSettings!: (response: Response) => void;
+    const settingsResponse = new Promise<Response>((resolve) => {
+      resolveSettings = resolve;
+    });
+    stubFetch({
+      "GET /api/settings": () => settingsResponse,
+      "GET /api/health": () => jsonResponse(200, healthyHealth),
+    });
+    renderPage();
+
+    const mp4 = new File(["x"], "clip.mp4", { type: "video/mp4" });
+    fireEvent.change(screen.getByLabelText("Choose video file"), { target: { files: [mp4] } });
+    const start = screen.getByRole("button", { name: "Start job" });
+    expect(start).toBeDisabled();
+    const helper = within(start.parentElement as HTMLElement);
+    expect(helper.getByText("Loading settings before you can start.")).toBeInTheDocument();
+    expect(helper.queryByText("Your video stays on this machine.")).toBeNull();
+
+    await act(async () => {
+      resolveSettings(jsonResponse(200, catalog));
+    });
+
+    expect(await helper.findByText("Your video stays on this machine.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start job" })).toBeEnabled();
+  });
+
+  it("says settings are unavailable when the catalog request fails", async () => {
+    stubFetch({
+      "GET /api/settings": () => jsonResponse(500, { detail: "settings unavailable" }),
+      "GET /api/health": () => jsonResponse(200, healthyHealth),
+    });
+    renderPage();
+    expect(await screen.findByText("Couldn't load settings from the server.")).toBeInTheDocument();
+
+    const mp4 = new File(["x"], "clip.mp4", { type: "video/mp4" });
+    fireEvent.change(screen.getByLabelText("Choose video file"), { target: { files: [mp4] } });
+    const start = screen.getByRole("button", { name: "Start job" });
+    expect(start).toBeDisabled();
+    const helper = within(start.parentElement as HTMLElement);
+    expect(helper.getByText("Settings couldn't be loaded, so Start is unavailable.")).toBeInTheDocument();
+    expect(helper.queryByText("Your video stays on this machine.")).toBeNull();
+  });
 });
 
 describe("NewJobPage remove", () => {
@@ -154,6 +198,36 @@ describe("NewJobPage drop", () => {
 });
 
 describe("NewJobPage start", () => {
+  it("explains a pending upload and restores the helper after rejection", async () => {
+    let resolvePost!: (response: Response) => void;
+    const postResponse = new Promise<Response>((resolve) => {
+      resolvePost = resolve;
+    });
+    const calls = stubNewJobRoutes({ submit: () => postResponse });
+    renderPage();
+    await screen.findByLabelText("Detection confidence threshold");
+
+    const mp4 = new File(["x"], "clip.mp4", { type: "video/mp4" });
+    fireEvent.change(screen.getByLabelText("Choose video file"), { target: { files: [mp4] } });
+    fireEvent.click(screen.getByRole("button", { name: "Start job" }));
+
+    expect(await screen.findByText("Starting your job…")).toBeInTheDocument();
+    const start = screen.getByRole("button", { name: "Start job" });
+    expect(start).toBeDisabled();
+    fireEvent.click(start);
+    expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
+
+    await act(async () => {
+      resolvePost(jsonResponse(413, { detail: "Video exceeds 500 MB limit" }));
+    });
+
+    expect(await screen.findByText("Video exceeds 500 MB limit")).toBeInTheDocument();
+    const helper = within(screen.getByRole("button", { name: "Start job" }).parentElement as HTMLElement);
+    expect(helper.getByText("Your video stays on this machine.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start job" })).toBeEnabled();
+    expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
+  });
+
   it("posts the chosen file with only the changed settings and opens the new job", async () => {
     const calls = stubNewJobRoutes({
       submit: () => jsonResponse(202, { id: "j42" }),
