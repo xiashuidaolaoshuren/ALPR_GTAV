@@ -67,6 +67,8 @@ Order is **backend-first**: the results/cancel/recovery contracts constrain what
 | Path | Create/Modify | Responsibility | Public surface | Status |
 |---|---|---|---|---|
 | `web/` scaffold | create | Vite, React, TS, Tailwind v4, shadcn/ui, Vitest, Router, TanStack Query | `npm run dev/build/test`, `VITE_MODE` | provisional |
+| `server/app.py` | modify (F1) | SPA fallback: unmatched non-API, non-asset GETs return `index.html` | unchanged routes | provisional |
+| `.gitignore` | modify (F1) | Keep `web/` JSON config and `web/src/lib/` tracked despite `*.json` and `lib/` rules | ignore rules | provisional |
 | `web/src/api/` | create | Typed client, SSE hook, shared types for jobs, summaries and settings | `useJob`, `useJobEvents`, `api` | provisional |
 | `web/src/pages/` | create | NewJob, Job, History, Image, Demo | routes | provisional |
 | `web/src/components/results/` | create | Shared results view (player, track table, downloads) | `<ResultsView source>` | provisional |
@@ -230,7 +232,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 - [x] **Do:** Add routes `POST/GET /api/jobs`, `GET/DELETE /api/jobs/{id}`, `POST .../cancel`, `.../events`, `.../video` (range), `summary.csv`, `plates.json`, `plates.csv`, with upload validation.
 - **Consumes:** `JobManager`, `EventLog`, `JobStore`.
-- **Produces:** the §5.5 HTTP contract and the JSON shapes consumed by the frontend and the static demo: `Job` (`id, status, phase, progress, settings, source_filename, video_info, warnings, error, summary`) and `TrackSummary`.
+- **Produces:** the §5.5 HTTP contract and the JSON shapes consumed by the frontend and the static demo: `Job` (`id, status, phase, progress, settings, source_filename, video_info, warnings, error, summary, created_at`) and `TrackSummary`. `created_at` is an ISO-8601 UTC timestamp (added for F5).
 - **Acceptance:**
   - Reject before queueing: unsupported extension, over 500 MB, or a file OpenCV cannot open (the server file is removed).
   - Client filenames are never used as paths.
@@ -250,19 +252,19 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### F1 — Frontend scaffold and serving
 
-- [ ] **Do:** Scaffold `web/` (Vite, React, TS, Tailwind v4 via `@tailwindcss/vite`, shadcn/ui, Router, TanStack Query, Vitest, RTL) with exact pinned versions, a `VITE_MODE` switch, and a dev proxy to `:8000`. FastAPI serves `web/dist` with SPA fallback.
+- [x] **Do:** Scaffold `web/` (Vite, React, TS, Tailwind v4 via `@tailwindcss/vite`, shadcn/ui, Router, TanStack Query, Vitest, RTL) with exact pinned versions, a `VITE_MODE` switch, and a dev proxy to `:8000`. FastAPI serves `web/dist` with SPA fallback.
 - **Consumes:** T4's static mount.
 - **Produces:** the app shell and layout, the route table (live: New job, Job, History, Image; demo: Demo only), `npm run dev|build|test`.
 - **Acceptance:** `npm run build` yields `dist/`; the server serves it at `/` and deep links (`/jobs/<id>`) load; the demo mode build routes only Demo; a placeholder test runs.
 - **Blocked by:** T4 (and the T8 contract for the types)
 - **Plan mode:** skip
-- **TDD suitable:** no (scaffolding and config; behavior arrives in F2+)
-- **TDD suitable reason:** Generated scaffold with no behavior.
+- **TDD suitable:** partial (test-first for the SPA deep-link fallback and the live/demo route tables; scaffold and styling are verified by build and browser)
+- **TDD suitable reason:** Deep-link fallback and mode routing are testable behavior; scaffold and styling are not.
 - **Verification:** `cd web && npm ci && npm run build && npm test`; open `http://localhost:8000/`.
 
 #### F2 — API client, types and SSE hook
 
-- [ ] **Do:** Typed REST client over the §5.5 endpoints, TanStack Query hooks, and a `useJobEvents(jobId)` hook that applies `progress`/`plate`/`log`/`done`/`error` events (rows keyed by track id; reconnect resumes via `Last-Event-ID`).
+- [x] **Do:** Typed REST client over the §5.5 endpoints, TanStack Query hooks, and a `useJobEvents(jobId)` hook that applies `progress`/`plate`/`log`/`done`/`error` events (rows keyed by track id; reconnect resumes via `Last-Event-ID`).
 - **Consumes:** the T8 JSON shapes and event types.
 - **Produces:** `api.*`, `useJob`, `useJobEvents` returning `{progress, phase, fps, rows, logs, status}`.
 - **Acceptance** (mocked `EventSource`):
@@ -278,7 +280,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### F3 — New job and Job pages
 
-- [ ] **Do:** New job page (upload, 4 basic settings, an advanced section rendered from `GET /api/settings`, read-only detection/OCR devices and warnings, start). Job page (live progress, FPS, recognized-track list, log, a distinct finalizing state, cancel with a discard warning).
+- [x] **Do:** New job page (upload, 4 basic settings, an advanced section rendered from `GET /api/settings`, read-only detection/OCR devices and warnings, start). Job page (live progress, FPS, recognized-track list, log, a distinct finalizing state, cancel with a discard warning).
 - **Consumes:** F2 hooks, `GET /api/health`, `GET /api/settings`.
 - **Produces:** the `/` and `/jobs/:id` routes.
 - **Acceptance:**
@@ -289,6 +291,8 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
   - Cancel confirms that partial results are discarded.
   - A device fallback warning is visible.
   - On `done`, the page renders the results view (F4).
+  - The Job header shows a status badge; a done or failed or cancelled job offers no Cancel; a done job shows stat cards (tracks, frames, video length) instead of the progress block.
+  - New job shows a file card after a choice, accepts a dropped file, and the start helper says why Start is disabled.
 - **Blocked by:** F2, F4 (for the done state; stub with a placeholder until then)
 - **Plan mode:** medium (named unknown: component structure for the dynamic settings form)
 - **TDD suitable:** partial (state logic, finalizing and cancel are test-first; layout and styling are checked manually)
@@ -297,7 +301,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### F4 — Shared results view
 
-- [ ] **Do:** `<ResultsView>` taking either API data or static data: video player (when available), recognized-track table, click-to-seek to `best_frame`, summary CSV, detailed JSON and CSV, and video download, with warnings and disabled video actions when there is no valid video.
+- [x] **Do:** `<ResultsView>` taking either API data or static data: video player (when available), recognized-track table, click-to-seek to `best_frame`, summary CSV, detailed JSON and CSV, and video download, with warnings and disabled video actions when there is no valid video.
 - **Consumes:** `Job` and `TrackSummary` shapes; a data-source adapter (`api` or `static`).
 - **Produces:** `ResultsView`, `resultsSource` adapters (API, static path).
 - **Acceptance:**
@@ -313,9 +317,9 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### F5 — History page
 
-- [ ] **Do:** List jobs (newest first) with status and progress, open, and delete (confirm). Cancelled jobs show status and progress only.
-- **Consumes:** `GET /api/jobs`, `DELETE`.
-- **Acceptance:** Delete is unavailable for queued or running jobs; deleting refreshes the list; the empty state renders.
+- [x] **Do:** List jobs (newest first) with submitted time, status and progress, open, and delete (confirm). Cancelled jobs show status and progress only.
+- **Consumes:** `GET /api/jobs` (including `created_at`), `DELETE`.
+- **Acceptance:** Delete is unavailable for queued or running jobs; deleting refreshes the list; the empty state renders; rows show the submitted time; failed list and delete errors are shown; the list refreshes while a job is active. Status uses the shared badge; Escape closes the delete dialog and focus returns to its trigger.
 - **Blocked by:** F2
 - **Plan mode:** skip
 - **TDD suitable:** yes
@@ -435,3 +439,6 @@ Per subtask, obey **`TDD suitable`**: `yes` is strict test-driven-development; `
 | 2026-12-13 | T5 adds VideoEncoder.discard() for cancellation; T5 probes codecs at construction and adjusts FFmpeg flags (4:2:0, even size, faststart, no audio) | material (agreed) |
 | 2026-12-13 | T6 includes the agreed caught-up T7 cancellation cursor fix; no API or dependency change | equivalent (agreed) |
 | 2026-12-14 | T8 shares the queued job event log through worker claim so cancellation is observed; no API, wire format or dependency change | equivalent (agreed) |
+| 2026-12-16 | F1 is TDD partial (SPA fallback, mode routes); adds `server/app.py` SPA fallback and `.gitignore` exceptions to its files | material (agreed) |
+| 2026-12-17 | F5 adds `created_at` to the public `Job` shape (T8) so History can show Submitted; Duration, Tracks and Rerun are dropped | material (agreed) |
+| 2026-12-18 | Visual alignment with the OpenDesign prototype: F1 shell layout (900px breakpoint), F3 Job and New job states, F5 status badges, header New job link and Escape-to-close delete dialog; no interface or API change | equivalent (agreed) |

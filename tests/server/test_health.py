@@ -2,11 +2,14 @@
 
 import sys
 import types
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 import yaml
+from fastapi.testclient import TestClient
 
+from server import app as server_app
 from src.pipeline import alpr_pipeline as alpr_module
 from src.recognition import model as recognition_model
 
@@ -467,6 +470,35 @@ def test_health_static_absent_build_still_serves_api(monkeypatch, tmp_path):
     with TestClient(server_app.create_app(make_host(), jobs_root=tmp_path / "jobs")) as client:
         assert client.get("/api/health").status_code == 200
         assert client.get("/").status_code == 404
+
+
+@pytest.fixture(scope="function")
+def spa_client(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> Iterator[TestClient]:
+    """Yield a test client serving a temporary built SPA."""
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<html>ALPR</html>", encoding="utf-8")
+    monkeypatch.setattr(server_app, "WEB_DIST_DIR", dist)
+
+    with TestClient(server_app.create_app(make_host(), jobs_root=tmp_path / "jobs")) as client:
+        yield client
+
+
+def test_spa_deep_link_returns_index_html(spa_client: TestClient) -> None:
+    response = spa_client.get("/jobs/abc")
+    assert response.status_code == 200
+    assert response.text == "<html>ALPR</html>"
+
+
+def test_spa_unknown_api_path_stays_404(spa_client: TestClient) -> None:
+    assert spa_client.get("/api/nope").status_code == 404
+
+
+def test_spa_missing_asset_stays_404(spa_client: TestClient) -> None:
+    assert spa_client.get("/assets/gone.js").status_code == 404
 
 
 def test_settings_endpoint_returns_startup_snapshot(tmp_path):

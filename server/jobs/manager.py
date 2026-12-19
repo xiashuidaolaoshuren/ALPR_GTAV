@@ -1,5 +1,6 @@
 """FIFO single-worker job manager."""
 
+import copy
 import json
 import logging
 import threading
@@ -239,8 +240,25 @@ class JobManager:
         return job
 
     def list(self) -> list[Job]:
-        """Return job history newest submission first."""
-        return self.store.list()
+        """Return job history newest submission first, with live progress for the current job."""
+        jobs = self.store.list()
+        # The worker holds the condition while committing cancellation. History
+        # must remain readable then, so skip the live overlay rather than block.
+        if not self._condition.acquire(blocking=False):
+            return jobs
+        try:
+            current = self._current
+            if current is None or current.status != "running" or current.progress is None:
+                return jobs
+            current_id = current.id
+            progress = copy.deepcopy(current.progress)
+        finally:
+            self._condition.release()
+        for job in jobs:
+            if job.id == current_id and job.status == "running":
+                job.progress = progress
+                break
+        return jobs
 
     def cancel(self, job_id: str) -> Job:
         """Cancel a queued job or request cancellation of a processing job.
@@ -386,23 +404,23 @@ class JobManager:
     def _finish_done(self, job: Job, events: EventLog) -> None:
         """Commit a successful job after its artifacts are complete."""
         job_dir = self.store.root / job.id
-        job.status = "done"
-        job.phase = None
-        self.store.save(job)
-        _remove_input(job, job_dir)
-        events.append("done", {"status": "done"})
         with self._condition:
+            job.status = "done"
+            job.phase = None
+            self.store.save(job)
+            _remove_input(job, job_dir)
+            events.append("done", {"status": "done"})
             self._retire_locked(job.id)
 
     def _finish_failed(self, job: Job, events: EventLog, message: str) -> None:
         """Commit a failed job with its message and remove partial artifacts."""
         job_dir = self.store.root / job.id
-        job.status = "failed"
-        job.phase = None
-        job.error = message
-        self.store.save(job)
-        _remove_input(job, job_dir)
-        _remove_partials(job_dir)
-        events.append("error", {"status": "failed", "message": message})
         with self._condition:
+            job.status = "failed"
+            job.phase = None
+            job.error = message
+            self.store.save(job)
+            _remove_input(job, job_dir)
+            _remove_partials(job_dir)
+            events.append("error", {"status": "failed", "message": message})
             self._retire_locked(job.id)
