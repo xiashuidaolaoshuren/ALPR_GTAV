@@ -70,6 +70,7 @@ _PUBLIC_FIELDS = (
     "warnings",
     "error",
     "summary",
+    "created_at",
 )
 
 

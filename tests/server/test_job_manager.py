@@ -715,12 +715,14 @@ def test_cancel_cutoff(tmp_path):
         manager.cancel(last.id)
         permit.set()
         wait_until(lambda: manager.get(last.id).status == "cancelled")
-        assert pipeline.order == [("last", 1), ("last", 2)]
         records = manager.events(last.id).replay(0)
         assert [record["type"] for record in records] == ["progress", "progress", "done"]
         assert records[-1]["data"] == {"status": "cancelled"}
 
+        # The next job may already be running when cancellation becomes visible.
+        # Check the shared frame order once the second job is held in finalization.
         assert finalizing_seen.wait(timeout=5)
+        assert pipeline.order == [("last", 1), ("last", 2), ("final", 1), ("final", 2)]
         assert manager.get(final.id).phase == "finalizing"
         with pytest.raises(JobConflict):
             manager.cancel(final.id)
@@ -779,6 +781,70 @@ def test_cancel_wins_over_error(tmp_path):
         assert records[-1]["data"] == {"status": "cancelled"}
     finally:
         permit.set()
+        manager.close()
+
+
+def test_terminal_commit_retires_before_status_is_visible(tmp_path, monkeypatch):
+    """Delete waits for completion retirement instead of racing a visible done status."""
+    store = JobStore(tmp_path / "jobs")
+    pipeline = ManagedPipeline([_script("finish")])
+    manager = JobManager(
+        Host(pipeline),
+        store,
+        reader_factory=lambda path: FixedReader(2),
+        encoder_factory=lambda path, fps, width, height: GateEncoder(),
+    )
+    saving = threading.Event()
+    allow = threading.Event()
+    original_replace = Path.replace
+    job_dir = None
+
+    def gated_replace(self, target):
+        if job_dir is not None and self.parent == job_dir and self.name == "job.json.tmp":
+            try:
+                payload = json.loads(self.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                payload = {}
+            if payload.get("status") == "done":
+                saving.set()
+                assert allow.wait(timeout=5)
+        return original_replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", gated_replace)
+    manager.start()
+    try:
+        source = tmp_path / "clip.mp4"
+        source.write_bytes(b"clip")
+        job = manager.submit(source, {})
+        job_dir = store.root / job.id
+        assert saving.wait(timeout=5)
+
+        started = threading.Event()
+        finished = threading.Event()
+        outcome = []
+
+        def get_then_delete():
+            started.set()
+            try:
+                seen = manager.get(job.id)
+                manager.delete(job.id)
+                outcome.append(seen.status)
+            except Exception as exc:
+                outcome.append(exc)
+            finally:
+                finished.set()
+
+        reader = threading.Thread(target=get_then_delete)
+        reader.start()
+        assert started.wait(timeout=5)
+        assert not finished.wait(timeout=0.2)
+        allow.set()
+        reader.join(timeout=5)
+        assert not reader.is_alive()
+        assert outcome == ["done"]
+        assert not (store.root / job.id).exists()
+    finally:
+        allow.set()
         manager.close()
 
 
