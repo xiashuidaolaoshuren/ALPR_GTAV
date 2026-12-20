@@ -51,6 +51,13 @@ export function useSubmitJob() {
   });
 }
 
+/** Recognize plates in one image. It runs synchronously and touches no job cache. */
+export function useDetectImage() {
+  return useMutation({
+    mutationFn: (file: File) => api.detectImage(file),
+  });
+}
+
 /** Delete a finished job; the server refuses queued or running jobs. The list refreshes on success. */
 export function useDeleteJob() {
   const client = useQueryClient();
