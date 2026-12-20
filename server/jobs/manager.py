@@ -180,6 +180,24 @@ class JobManager:
         """
         apply_settings(self.host.base_config, settings or {})
 
+    def try_acquire_image(self) -> bool:
+        """Try to reserve inference for one image without waiting for video jobs.
+
+        Admission is synchronized with worker claims and terminal retirement so
+        a video counts as active throughout its entire running interval.
+
+        Returns:
+            ``True`` when the caller now owns the model lock and must release it.
+        """
+        if not self._condition.acquire(blocking=False):
+            return False
+        try:
+            if self._current is not None:
+                return False
+            return self.host.lock.acquire(blocking=False)
+        finally:
+            self._condition.release()
+
     def staging_path(self, suffix: str) -> Path:
         """Return a new temporary upload path in the store root.
 

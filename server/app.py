@@ -15,7 +15,7 @@ from starlette.types import Scope
 from server.jobs.manager import JobManager
 from server.jobs.runner import EncoderFactory, ReaderFactory
 from server.jobs.store import JobStore
-from server.routes import downloads, health, jobs, settings
+from server.routes import downloads, health, images, jobs, settings
 from server.settings_schema import describe_settings
 
 if TYPE_CHECKING:
@@ -119,6 +119,7 @@ def create_app(
     app.include_router(settings.router)
     app.include_router(jobs.router)
     app.include_router(downloads.router)
+    app.include_router(images.router)
     if WEB_DIST_DIR.is_dir() and (WEB_DIST_DIR / "index.html").is_file():
         app.mount("/", SPAStaticFiles(directory=str(WEB_DIST_DIR), html=True), name="web")
     return app
