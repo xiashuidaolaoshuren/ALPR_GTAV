@@ -83,14 +83,20 @@ describe("ImagePage busy response", () => {
     fireEvent.change(screen.getByLabelText("Choose image file"), { target: { files: [png] } });
     fireEvent.click(screen.getByRole("button", { name: /recognize plates/i }));
 
-    expect(await screen.findByText("Models busy, a video job is running")).toBeInTheDocument();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Models are busy");
+    expect(alert).toHaveTextContent("Your image is still selected. Try again shortly.");
+    expect(alert).not.toHaveTextContent(/video/i);
     expect(screen.getByText("plate.png")).toBeInTheDocument();
-    expect(screen.getByText("Not analyzed: models busy")).toBeInTheDocument();
+    const results = screen.getByRole("region", { name: "Recognized plates" });
+    expect(results).toHaveTextContent("Not analyzed: models busy");
+    expect(results).toHaveTextContent(/retry/i);
+    expect(results).not.toHaveTextContent(/video/i);
 
     fireEvent.click(screen.getByRole("button", { name: /retry/i }));
 
     expect(await screen.findByText("46AQV201")).toBeInTheDocument();
-    expect(screen.queryByText("Models busy, a video job is running")).toBeNull();
+    expect(screen.queryByText("Models are busy")).toBeNull();
     const posts = calls.filter((call) => call.path === "/api/images");
     expect(posts).toHaveLength(2);
     expect(posts[1].init?.body).toBeInstanceOf(FormData);
@@ -172,7 +178,7 @@ describe("ImagePage request errors", () => {
     expect(await screen.findByText("Image exceeds 16 MP limit")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Image exceeds 16 MP limit");
     expect(screen.getByText("huge.png")).toBeInTheDocument();
-    expect(screen.queryByText("Models busy, a video job is running")).toBeNull();
+    expect(screen.queryByText("Models are busy")).toBeNull();
   });
 });
 

@@ -2,13 +2,15 @@
 
 import base64
 import io
+from typing import TypedDict
 
 import cv2
 import numpy as np
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
+from server.models import ModelHost
 from src.detection.model import detect_plates
 from src.detection.utils import crop_detections, draw_bounding_boxes
 from src.recognition.model import recognize_text
@@ -18,6 +20,23 @@ router = APIRouter(prefix="/api/images")
 ALLOWED_FORMATS = {"PNG", "JPEG", "WEBP"}
 MAX_IMAGE_BYTES = 20_000_000
 MAX_IMAGE_PIXELS = 16_000_000
+
+Detection = tuple[int, int, int, int, float]
+
+
+class PlateRow(TypedDict):
+    """One recognized plate in the image response."""
+
+    text: str
+    confidence: float
+    bbox: list[int]
+
+
+class ImagePayload(TypedDict):
+    """Successful single-image detection response."""
+
+    plates: list[PlateRow]
+    annotated_png: str
 
 
 class ImageInputError(Exception):
@@ -43,7 +62,12 @@ def decode_image(data: bytes) -> np.ndarray:
             if max(1, width) * max(1, height) > MAX_IMAGE_PIXELS:
                 raise ImageInputError(413, "Image exceeds 16 megapixel limit")
             image.load()
-            rgb = np.asarray(image.convert("RGB"), dtype=np.uint8)
+            upright = ImageOps.exif_transpose(image)
+            try:
+                rgb = np.asarray(upright.convert("RGB"), dtype=np.uint8)
+            finally:
+                if upright is not image:
+                    upright.close()
     except ImageInputError:
         raise
     except Image.DecompressionBombError:
@@ -53,7 +77,9 @@ def decode_image(data: bytes) -> np.ndarray:
     return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
 
 
-def read_plates(frame, host):
+def read_plates(
+    frame: np.ndarray, host: ModelHost
+) -> tuple[list[Detection], list[PlateRow], list[str]]:
     """Run dedicated detection and shared OCR on one BGR image.
 
     The caller must hold the shared inference lock. Returns the detections,
@@ -70,8 +96,8 @@ def read_plates(frame, host):
     recognition = config.get("recognition", {})
     preprocessing = config.get("preprocessing", {})
     enable_enhancement = preprocessing.get("enable_enhancement", False)
-    plates = []
-    labels = []
+    plates: list[PlateRow] = []
+    labels: list[str] = []
     for detection_item, crop in zip(detections, crop_detections(frame, detections)):
         if crop.size == 0:
             labels.append("")
@@ -97,7 +123,12 @@ def read_plates(frame, host):
     return detections, plates, labels
 
 
-def render_response(frame, detections, plates, labels):
+def render_response(
+    frame: np.ndarray,
+    detections: list[Detection],
+    plates: list[PlateRow],
+    labels: list[str],
+) -> ImagePayload:
     """Draw aligned labels and encode the annotated image as a base64 PNG."""
     annotated = draw_bounding_boxes(
         frame, detections, show_confidence=False, text_labels=labels
@@ -117,8 +148,10 @@ BUSY_RESPONSE = {
 }
 
 
-@router.post("")
-def detect_image(request: Request, file: UploadFile = File(...)):
+@router.post("", response_model=None)
+def detect_image(
+    request: Request, file: UploadFile = File(...)
+) -> ImagePayload | JSONResponse:
     """Recognize plates in one uploaded image and return an annotated PNG."""
     manager = request.app.state.job_manager
     if not manager.try_acquire_image():

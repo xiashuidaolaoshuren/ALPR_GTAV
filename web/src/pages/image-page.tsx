@@ -178,11 +178,9 @@ export function ImagePage() {
               <div role="alert" className="im-alert im-alert--warn">
                 <AlertTriangle aria-hidden="true" className="im-alert-icon" />
                 <div className="im-alert-body">
-                  <p className="im-alert-title">Models busy, a video job is running</p>
+                  <p className="im-alert-title">Models are busy</p>
                   <div className="im-alert-text">
-                    Image analysis is unavailable while a video job runs. Image requests don&apos;t
-                    wait or queue behind videos, so this one was refused. Your image is still
-                    selected; retry once the video job finishes.
+                    Your image is still selected. Try again shortly.
                   </div>
                 </div>
                 <div className="im-alert-actions">
@@ -292,8 +290,8 @@ export function ImagePage() {
               </span>
               <p className="im-empty-title">Not analyzed: models busy</p>
               <p className="im-empty-text">
-                Image analysis is unavailable until the video job finishes. Your image is kept, so
-                you can retry.
+                This image wasn&apos;t analyzed because the recognition models are busy. Your image
+                is still selected, so you can retry.
               </p>
             </div>
           )}
