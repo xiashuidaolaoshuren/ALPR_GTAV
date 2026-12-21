@@ -331,7 +331,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### T9 — Image endpoint and detector isolation
 
-- [ ] **Do:** `POST /api/images` using the dedicated detector (`detect_plates`) and the shared OCR (`recognize_text`), under the shared inference lock. It returns the plates and an annotated PNG, or a busy response if inference is occupied.
+- [x] **Do:** `POST /api/images` using the dedicated detector (`detect_plates`) and the shared OCR (`recognize_text`), under the shared inference lock. It returns the plates and an annotated PNG, or a busy response if inference is occupied.
 - **Consumes:** `ModelHost.image_detector`, `.lock`, `detect_plates` and `recognize_text` signatures (verify against `src/detection/model.py:179` and `src/recognition/model.py:112`).
 - **Produces:** a `POST /api/images` response of `{plates: [{text, confidence, bbox}], annotated_png (base64 or URL)}`, or `409/503 busy` with a stable error code.
 - **Acceptance:**
@@ -347,7 +347,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### F6 — Image page
 
-- [ ] **Do:** Upload one image, show the annotated result and plate list. On busy, show a message and keep the selected file for retry.
+- [x] **Do:** Upload one image, show the annotated result and plate list. On busy, show a message and keep the selected file for retry.
 - **Consumes:** `POST /api/images`.
 - **Acceptance:** The busy response keeps the selection and offers retry; an error is shown; an empty result is a message.
 - **Blocked by:** T9, F1
