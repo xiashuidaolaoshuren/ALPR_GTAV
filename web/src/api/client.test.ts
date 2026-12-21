@@ -13,6 +13,19 @@ describe("request errors", () => {
     expect(error).toMatchObject({ status: 404, message: "Job not found" });
   });
 
+  it("exposes the top-level error code on ApiError", async () => {
+    stubFetch({
+      "POST /api/images": () =>
+        jsonResponse(409, { code: "inference_busy", detail: "Models are busy. Try again shortly." }),
+    });
+    const error = await request("/api/images", { method: "POST" }).catch((e: unknown) => e);
+    expect(error).toMatchObject({
+      status: 409,
+      message: "Models are busy. Try again shortly.",
+      code: "inference_busy",
+    });
+  });
+
   it("joins validation messages when detail is a list", async () => {
     stubFetch({
       "GET /api/jobs": () =>
@@ -78,6 +91,30 @@ describe("api.submitJob", () => {
     await api.submitJob(new File(["x"], "clip.mp4"), {});
     const body = calls[0].init?.body as FormData;
     expect(body.has("settings")).toBe(false);
+  });
+});
+
+describe("api.detectImage", () => {
+  it("posts the image as multipart file data and returns plates and the annotated PNG", async () => {
+    const calls = stubFetch({
+      "POST /api/images": () =>
+        jsonResponse(200, {
+          plates: [{ text: "46AQV201", confidence: 0.99, bbox: [1, 2, 3, 4] }],
+          annotated_png: "AAAA",
+        }),
+    });
+    const file = new File(["x"], "shot.png", { type: "image/png" });
+
+    await expect(api.detectImage(file)).resolves.toEqual({
+      plates: [{ text: "46AQV201", confidence: 0.99, bbox: [1, 2, 3, 4] }],
+      annotated_png: "AAAA",
+    });
+
+    const [call] = calls;
+    expect(call.path).toBe("/api/images");
+    expect(call.method).toBe("POST");
+    const body = call.init?.body as FormData;
+    expect((body.get("file") as File).name).toBe("shot.png");
   });
 });
 

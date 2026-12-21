@@ -71,6 +71,19 @@ export interface SettingDescriptor {
   odd?: boolean;
 }
 
+/** One plate read from a single image. `bbox` is [x1, y1, x2, y2] in image pixels. */
+export interface ImagePlate {
+  text: string;
+  confidence: number;
+  bbox: [number, number, number, number];
+}
+
+/** Response of `POST /api/images`; `annotated_png` is raw base64 PNG data. */
+export interface ImageResult {
+  plates: ImagePlate[];
+  annotated_png: string;
+}
+
 export interface SettingsCatalog {
   basic: SettingDescriptor[];
   advanced: SettingDescriptor[];
