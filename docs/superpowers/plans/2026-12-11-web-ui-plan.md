@@ -68,12 +68,12 @@ Order is **backend-first**: the results/cancel/recovery contracts constrain what
 |---|---|---|---|---|
 | `web/` scaffold | create | Vite, React, TS, Tailwind v4, shadcn/ui, Vitest, Router, TanStack Query | `npm run dev/build/test`, `VITE_MODE` | provisional |
 | `server/app.py` | modify (F1) | SPA fallback: unmatched non-API, non-asset GETs return `index.html` | unchanged routes | provisional |
-| `.gitignore` | modify (F1) | Keep `web/` JSON config and `web/src/lib/` tracked despite `*.json` and `lib/` rules | ignore rules | provisional |
+| `.gitignore` | modify (F1, D1) | Keep `web/` JSON config and `web/src/lib/` tracked despite `*.json` and `lib/` rules; D1 unignores `web/public/samples/*/summary.csv` and `web/public/samples/*/plates.csv` | ignore rules | provisional |
 | `web/src/api/` | create | Typed client, SSE hook, shared types for jobs, summaries and settings | `useJob`, `useJobEvents`, `api` | provisional |
 | `web/src/pages/` | create | NewJob, Job, History, Image, Demo | routes | provisional |
 | `web/src/components/results/` | create | Shared results view (player, track table, downloads) | `<ResultsView source>` | provisional |
-| `scripts/build_demo_samples.py` | create | Run chosen clips through the job runner and copy output to `web/public/samples/` | CLI | provisional |
-| `web/public/samples/` | create | Static completed samples and index | static | provisional |
+| `scripts/build_demo_samples.py` | create | Run chosen clips through the job runner, gate duration/size/browser playback, and copy output to `web/public/samples/` | CLI | provisional |
+| `web/public/samples/` | create | Static completed samples and index (`index.json` list shape; `<id>/job.json` detail) | static | provisional |
 
 ### Blast radius
 
@@ -361,12 +361,12 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### D1 — Sample generation script
 
-- [ ] **Do:** `scripts/build_demo_samples.py` runs chosen clips through the same job runner (T6) and copies `job.json`, `summary.json`, `summary.csv`, `plates.json`, `plates.csv`, the annotated video and an index into `web/public/samples/<id>/`.
-- **Consumes:** `JobManager`/`run_job` (T6).
-- **Produces:** the sample index (the same `Job` shape as the API) plus the sample files.
+- [ ] **Do:** `scripts/build_demo_samples.py` runs chosen clips through the same job runner (T6) and copies `job.json`, `summary.json`, `summary.csv`, `plates.json`, `plates.csv`, the annotated video and `index.json` into `web/public/samples/` (`index.json` at the root lists the public `Job` shape day-then-night with `summary: null`, and each `<id>/job.json` is the public detail snapshot). It verifies playback and seeking in a local headless Chrome or Edge and fails closed when a browser is unavailable or the probe fails. Update `.gitignore` to unignore only the sample CSVs.
+- **Consumes:** `JobManager`/`run_job` (T6), `public_job`, `video_is_valid`, `BROWSER_WARNING`.
+- **Produces:** the sample index (the same `Job` shape as the API list) plus the sample files.
 - **Acceptance:**
   - The script fails if a sample exceeds 15 s or 10 MB total.
-  - The script fails if the video is not browser-playable.
+  - The script fails if the video is not browser-playable (validated with a real local headless browser; no FFmpeg/ffprobe on PATH required).
   - The script produces static data that `ResultsView` consumes unchanged.
   - The static summary equals the live summary for the same job.
 - **Blocked by:** T6
@@ -442,3 +442,4 @@ Per subtask, obey **`TDD suitable`**: `yes` is strict test-driven-development; `
 | 2026-12-16 | F1 is TDD partial (SPA fallback, mode routes); adds `server/app.py` SPA fallback and `.gitignore` exceptions to its files | material (agreed) |
 | 2026-12-17 | F5 adds `created_at` to the public `Job` shape (T8) so History can show Submitted; Duration, Tracks and Rerun are dropped | material (agreed) |
 | 2026-12-18 | Visual alignment with the OpenDesign prototype: F1 shell layout (900px breakpoint), F3 Job and New job states, F5 status badges, header New job link and Escape-to-close delete dialog; no interface or API change | equivalent (agreed) |
+| 2026-12-22 | D1 uses local headless Chrome/Edge to verify playback and seeking, API list/detail metadata and sample-only CSV exceptions | material (agreed) |
