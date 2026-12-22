@@ -1,5 +1,7 @@
 """Video encoding helpers for the ALPR server."""
 
+import importlib.util
+import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -77,8 +79,9 @@ CONVERT_TIMEOUT_S = 600
 
 def convert_to_h264(src: str | Path, dst: str | Path) -> bool:
     """Convert a staged video to browser-friendly H.264, without raising on failure."""
+    exe = find_ffmpeg() or "ffmpeg"
     command = [
-        "ffmpeg", "-i", str(src), "-c:v", "libx264", "-preset", "fast", "-crf", "23",
+        exe, "-i", str(src), "-c:v", "libx264", "-preset", "fast", "-crf", "23",
         "-pix_fmt", "yuv420p", "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
         "-movflags", "+faststart", "-y", str(dst),
     ]
@@ -135,9 +138,13 @@ class VideoEncoder:
         self.path = Path(path)
         if not self.path.parent.is_dir():
             raise FileNotFoundError(f"Output directory does not exist: {self.path.parent}")
-        codec = probe(BROWSER_CODECS, fps, (width, height), self.path.parent)
-        self.staged = codec is None
-        self.ffmpeg = (ffmpeg or ffmpeg_available)() if self.staged else False
+        self.ffmpeg = (ffmpeg or ffmpeg_available)()
+        if self.ffmpeg:
+            codec = None
+            self.staged = True
+        else:
+            codec = probe(BROWSER_CODECS, fps, (width, height), self.path.parent)
+            self.staged = codec is None
         self.convert = convert
         self.staging_path = self.path.with_name(self.path.stem + ".staging.mp4")
         if self.staged:
@@ -220,15 +227,33 @@ class VideoEncoder:
         return EncodeResult(self.path, [])
 
 
+def find_ffmpeg() -> Optional[str]:
+    """Return an executable FFmpeg path (PATH, then imageio-ffmpeg), or None."""
+    system_ffmpeg = shutil.which("ffmpeg")
+    if system_ffmpeg:
+        return system_ffmpeg
+    if importlib.util.find_spec("imageio_ffmpeg") is None:
+        return None
+    import imageio_ffmpeg
+
+    try:
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except (OSError, RuntimeError):
+        return None
+
+
 def ffmpeg_available() -> bool:
     """Return whether FFmpeg can be executed within a bounded time."""
+    exe = find_ffmpeg()
+    if not exe:
+        return False
     try:
         result = subprocess.run(
-            ["ffmpeg", "-version"],
+            [exe, "-version"],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             timeout=5,
         )
         return result.returncode == 0
-    except (FileNotFoundError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired):
         return False

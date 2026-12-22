@@ -596,6 +596,7 @@ def test_health_ffmpeg_reports_true_when_ffmpeg_runs(monkeypatch):
         calls.append((command, kwargs))
         return types.SimpleNamespace(returncode=0)
 
+    monkeypatch.setattr(encode, "find_ffmpeg", lambda: "ffmpeg")
     monkeypatch.setattr(encode.subprocess, "run", fake_run)
 
     assert encode.ffmpeg_available() is True
