@@ -5,7 +5,7 @@ Complete guide for developers working on the GTA V ALPR system. Covers architect
 ## Table of Contents
 
 - [System Architecture](#system-architecture)
-- [GUI Architecture](#gui-architecture)
+- [Web UI Architecture](#web-ui-architecture)
 - [Design Decisions](#design-decisions)
 - [Contributing Guidelines](#contributing-guidelines)
 - [Development Workflow](#development-workflow)
@@ -25,9 +25,9 @@ The system follows a **modular pipeline architecture** with clean separation of 
 ┌──────────────────────────────────────────────────────┐
 │                   User Interfaces                    │
 │  ┌─────────────────────┐  ┌────────────────────────┐ │
-│  │   Streamlit GUI     │  │   Command-Line (CLI)   │ │
-│  │  - Interactive UI   │  │  - Batch processing    │ │
-│  │  - Real-time viz    │  │  - Script automation   │ │
+│  │   Web UI (React)    │  │   Command-Line (CLI)   │ │
+│  │  - Job progress     │  │  - Batch processing    │ │
+│  │  - Single images    │  │  - Script automation   │ │
 │  └──────────┬──────────┘  └───────────┬────────────┘ │
 └─────────────┼─────────────────────────┼──────────────┘
               │                         │
@@ -112,217 +112,48 @@ tracks = {id: t for id, t in tracks.items()
 
 ---
 
-## GUI Architecture
+## Web UI Architecture
 
-### Component-Based Design
-
-The GUI follows a **component-based architecture** with Streamlit:
+The web UI is a FastAPI backend (`server/`) with a React frontend (`web/`). The backend runs video and image jobs through `ALPRPipeline`, and the frontend shows them live over REST and Server-Sent Events (SSE). The same frontend is also built as a static demo that needs no server. Module responsibilities are listed under [Server](project_structure.md#server-server).
 
 ```
-app.py (Main Application)
-  │
-  ├── initialize_session_state()
-  │   └── Creates all st.session_state variables
-  │
-  ├── Sidebar (ControlPanel)
-  │   ├── FileUploader
-  │   ├── ParameterSliders
-  │   │   ├── confidence_threshold
-  │   │   ├── iou_threshold
-  │   │   └── ocr_interval
-  │   ├── DeviceSelector (CUDA/CPU)
-  │   └── ProcessingButtons (Start/Stop)
-  │
-  ├── Main Area
-  │   ├── Header (Title + Instructions)
-  │   ├── VideoDisplay
-  │   │   └── st.empty() → Updated with annotated frames
-  │   └── InfoPanel (Tabs)
-  │       ├── Status Tab
-  │       │   ├── Active Tracks Metric
-  │       │   ├── Recognized Count Metric
-  │       │   └── Latest Recognitions Table
-  │       └── Logs Tab
-  │           └── Real-time log stream
-  │
-  └── Background Thread
-      └── GUIPipelineWrapper.process_video_threaded()
+FastAPI app (server/app.py, create_app)
+    ├── lifespan: load models for --device cuda|cpu → app.state.model_host
+    │       ├── video detector and OCR (shared by video jobs)
+    │       └── image detector (single-image endpoint)
+    └── JobManager (server/jobs/manager.py)
+            ├── FIFO queue, one worker thread
+            ├── runner (server/jobs/runner.py): reads the input, runs the pipeline, writes the annotated video and exports
+            └── store (server/jobs/store.py): one folder per job under outputs/jobs
 ```
 
-### Threading Model
+### Backend Behaviour
 
-**Why Threading?**
-- Streamlit reruns entire script on each interaction
-- Video processing is long-running (minutes)
-- Need non-blocking UI for responsive experience
+- The device is chosen once, when the server starts. `GET /api/health` reports the devices in use and any fallback warnings (OCR runs on CPU on Windows; see AGENTS.md).
+- Jobs run first in, first out on one worker. `ALPRPipeline.reset()` runs before each job, so every job starts at track ID 1.
+- Image detection and video jobs share one inference lock. While a job runs, an image request gets `409 inference_busy`.
+- Progress and plate events are appended to `events.ndjson` in the job folder. `GET /api/jobs/{id}/events` resumes from `Last-Event-ID` and then streams live.
+- A job that was running when the server stopped is marked `failed` with the message "Server restarted while this job was running." when the server starts again.
+- A pipeline exception marks the job `failed` with the error message.
 
-**Implementation:**
-```python
-# Main thread (Streamlit)
-def start_processing():
-    thread = threading.Thread(
-        target=wrapper.process_video_threaded,
-        args=(video_path, config, result_queue, stop_event),
-        daemon=True
-    )
-    thread.start()
-    st.session_state.processing = True
+### Frontend Layout (`web/`)
 
-# Background thread
-def process_video_threaded(video_path, config, queue, stop_event):
-    pipeline = ALPRPipeline(config)
-    for frame in read_frames(video_path):
-        if stop_event.is_set():
-            break
-        tracks = pipeline.process_frame(frame)
-        queue.put({'frame': frame, 'tracks': tracks})
-```
+- `src/routes.tsx` is the route table. The live build serves `/` (new job), `/jobs/:id`, `/history` and `/image`. The demo build (`VITE_MODE=demo`) serves one page.
+- `src/pages/` has one folder per page. Logic lives in view-model and state modules (`*-vm.ts`, `*-state.ts`, `check-*.ts`) that are tested without rendering.
+- `src/api/` is the REST and SSE client for the live build. `src/components/` holds the shared layout and UI components.
+- `public/samples/` holds the published demo samples. The demo loads only the selected sample's files.
 
-**Communication:**
-- **Queue**: `queue.Queue()` for thread-safe result passing
-- **Stop Event**: `threading.Event()` for graceful shutdown
-- **Session State**: `st.session_state.processing` flag
-
-**Synchronization:**
-```python
-# Main thread polls queue
-while st.session_state.processing:
-    try:
-        result = result_queue.get(timeout=0.1)
-        # Update display with result
-    except queue.Empty:
-        time.sleep(0.01)
-    st.rerun()  # Trigger UI update
-```
-
-### Session State Management
-
-Streamlit's session state persists data across reruns:
-
-**Critical Variables:**
-```python
-st.session_state.pipeline        # Cached ALPRPipeline (shared globally)
-st.session_state.processing      # Boolean: Is processing active?
-st.session_state.video_handler   # VideoHandler for file management
-st.session_state.video_info      # Dict: {fps, frame_count, duration}
-st.session_state.config          # Current pipeline configuration
-st.session_state.results         # List of recent recognitions
-st.session_state.log_handler     # StreamlitLogHandler instance
-```
-
-**Caching Strategy:**
-```python
-@st.cache_resource
-def load_cached_pipeline(config_str, device):
-    """Models loaded once, shared across all users"""
-    return ALPRPipeline(config_path)
-```
-
-**Important**: `@st.cache_resource` creates a **global singleton** - all users share the same cached models. This is optimal for GPU memory usage.
-
-### GUI Component Details
-
-#### ControlPanel (`gui/components/control_panel.py`)
-
-**Responsibilities:**
-- Render sidebar controls
-- Handle file uploads
-- Manage configuration sliders
-- Start/stop processing
-
-**Key Methods:**
-```python
-def render():
-    """Render entire control panel"""
-    video_file = st.file_uploader("Upload Video", type=['mp4', 'avi', 'mov'])
-    
-    # Configuration sliders
-    conf = st.slider("Confidence", 0.0, 1.0, 0.25)
-    iou = st.slider("IOU", 0.0, 1.0, 0.45)
-    
-    # Buttons
-    if st.button("Start Processing"):
-        start_processing_callback()
-```
-
-**State Management:**
-- Updates `st.session_state.config` with slider values
-- Validates uploaded files before processing
-- Disables controls during processing
-
-#### VideoDisplay (`gui/components/video_display.py`)
-
-**Responsibilities:**
-- Display annotated video frames
-- Render bounding boxes and text overlays
-- Show real-time FPS
-
-**Key Methods:**
-```python
-def update_display(frame, tracks):
-    """Update display with new frame and tracks"""
-    annotated = draw_tracks_on_frame(frame, tracks)
-    st.image(annotated, channels='BGR', use_column_width=True)
-```
-
-**Optimization:**
-- Uses `st.empty()` placeholder for in-place updates (no flickering)
-- Frame skipping: Only update every Nth frame (configurable)
-- Resolution scaling: Downscale large frames for faster rendering
-
-#### InfoPanel (`gui/components/info_panel.py`)
-
-**Responsibilities:**
-- Show processing statistics
-- Display latest recognitions
-- Stream real-time logs
-
-**Tabs:**
-
-**Status Tab:**
-```python
-# Metrics
-st.metric("Active Tracks", len(active_tracks))
-st.metric("Recognized", recognized_count)
-
-# Latest recognitions table
-st.dataframe(latest_recognitions)
-```
-
-**Logs Tab:**
-```python
-# Real-time log streaming
-logs = st.session_state.log_handler.get_logs()
-for log in logs[-50:]:  # Last 50 logs
-    st.text(f"[{log.level}] {log.message}")
-```
-
-**Auto-scroll:**
-- Uses JavaScript injection to scroll to bottom
-- Updates every rerun automatically
+`npm run build` writes the live build to `web/dist`, which the server serves. `npm run build:demo` writes the static demo to the same folder, and Vercel deploys it through `web/vercel.json`. Rebuild the live version before starting the server again.
 
 ---
 
 ## Design Decisions
 
-### 1. Why Streamlit for GUI?
+### 1. Why FastAPI and React for the Web UI?
 
-**Rationale:**
-- **Rapid Development**: Build interactive UIs with pure Python (no HTML/CSS/JS)
-- **Built-in Widgets**: File upload, sliders, buttons, tabs out-of-the-box
-- **Real-time Updates**: Automatic reruns on state changes
-- **Deployment**: Easy to deploy (streamlit share, Docker, Electron wrapper)
+The Streamlit GUI reran its whole script on every interaction, polled with `st.rerun()`, showed no annotated frames while processing, and could not be deployed as a static page. The web UI moves processing into a FastAPI job runner with SSE updates, and the React frontend can be built as a static demo.
 
-**Trade-offs:**
-- ❌ Limited customization compared to React/Vue
-- ❌ Full-page reruns can be inefficient (mitigated with caching)
-- ✅ Perfect for data science demos and internal tools
-- ✅ Python-only stack (no context switching)
-
-**Alternatives Considered:**
-- **Gradio**: Simpler but less flexible
-- **Dash (Plotly)**: More complex, better for dashboards
-- **Qt (PyQt5)**: Native GUI but steeper learning curve
+**Trade-off:** two languages and two build steps (`server/` and `web/`).
 
 ### 2. Threading vs Multiprocessing
 
@@ -332,76 +163,26 @@ for log in logs[-50:]:  # Last 50 logs
 - **Shared Memory**: No need to serialize/deserialize frames
 - **Simplicity**: Easier to debug than multiprocessing
 - **GIL**: Not a bottleneck (video I/O and GPU ops release GIL)
-- **Streamlit Compatibility**: Works well with session state
+- **Job worker**: one worker thread runs jobs in first-in, first-out order
 
 **When Multiprocessing Would Be Better:**
 - CPU-intensive Python code (we use GPU for inference)
 - Processing multiple videos in parallel
 - Need true isolation between processes
 
-### 3. Frame Skipping Strategies
+### 3. Frame Processing
 
-**Challenge**: Processing every frame is slow, UI updates cause lag
+**Choice: every frame is processed.** The job runner reads each frame of the input (`reader.read_frames(1)`) and passes it to the pipeline. Progress and plate events are appended to `events.ndjson` as the job runs and streamed to the page over SSE, so the page never needs frame skipping to keep up.
 
-**Solution: Adaptive Frame Skipping**
+**Trade-off:** a long video takes its full processing time; cancellation is checked at frame boundaries.
 
-```python
-# Only update UI every N frames
-if frame_count % UPDATE_INTERVAL == 0:
-    queue.put(result)
+### 4. Model Loading
 
-# Dynamically adjust based on FPS
-if current_fps < target_fps:
-    UPDATE_INTERVAL += 1
-```
+**Problem**: Model loading is slow (5-10 seconds), and users should not wait for it on every job.
 
-**Benefits:**
-- ✅ Smoother UI experience
-- ✅ Faster processing (less time spent on UI updates)
-- ⚠️ Trade-off: May miss some plates in fast-moving scenes
+**Solution**: Models load once, when the server starts (`ModelHost.load` in the app lifespan). Every job and image request uses the loaded models. The settings schema is built once at startup (`describe_settings`) and served from `GET /api/settings`.
 
-**Configuration:**
-- `gui/config.py`: `FRAME_SKIP_RATIO = 2` (process every 2nd frame)
-- `gui/config.py`: `UI_UPDATE_INTERVAL = 5` (update UI every 5 frames)
-
-### 4. Caching Strategy
-
-**Problem**: Model loading is slow (5-10 seconds), users don't want to wait
-
-**Solution: Multi-Level Caching**
-
-**Level 1: Global Model Cache** (`@st.cache_resource`)
-```python
-@st.cache_resource
-def load_cached_pipeline(config_str, device):
-    return ALPRPipeline(config)
-```
-- Models loaded once per config/device combination
-- Shared across all users
-- Persists across sessions
-
-**Level 2: Video Metadata Cache** (`@st.cache_data`)
-```python
-@st.cache_data
-def get_video_info(video_path):
-    cap = cv2.VideoCapture(video_path)
-    return {
-        'fps': cap.get(cv2.CAP_PROP_FPS),
-        'frame_count': cap.get(cv2.CAP_PROP_FRAME_COUNT)
-    }
-```
-- Fast metadata extraction
-- Per-file caching
-
-**Level 3: Session State** (user-specific data)
-```python
-st.session_state.results  # Current session's results
-st.session_state.config   # User's current config
-```
-
-**Cache Invalidation:**
-- Automatic when config string changes (hash-based)
-- Manual via "Clear Cache" button in sidebar
+**Limit**: Changing the device means restarting the server, because the device is fixed at startup.
 
 ### 5. OCR Optimization via Tracking
 
@@ -477,14 +258,7 @@ def process_frame(self, frame):
         return {}  # Return empty tracks
 ```
 
-**GUI-Specific:**
-```python
-try:
-    pipeline.process_frame(frame)
-except Exception as e:
-    st.error(f"Processing error: {e}")
-    st.stop()  # Stop processing, show error to user
-```
+**Web UI-specific:** the job worker catches pipeline exceptions and marks the job `failed` with the error message (`server/jobs/manager.py`), so the page shows the error.
 
 ---
 
@@ -598,39 +372,12 @@ def test_bilateral_filter():
 - **Recommended**: `true` for noisy images
 ```
 
-#### Adding a New GUI Component
+#### Adding a New Web UI Component
 
-1. **Create component file (`gui/components/new_component.py`):**
-```python
-import streamlit as st
-
-class NewComponent:
-    """Description of component"""
-    
-    def __init__(self):
-        pass
-    
-    def render(self):
-        """Render component UI"""
-        st.subheader("New Component")
-        # Add widgets here
-```
-
-2. **Import in `gui/app.py`:**
-```python
-from gui.components.new_component import NewComponent
-```
-
-3. **Initialize in session state:**
-```python
-if 'new_component' not in st.session_state:
-    st.session_state.new_component = NewComponent()
-```
-
-4. **Render in layout:**
-```python
-st.session_state.new_component.render()
-```
+1. Add the component under `web/src/components/` for shared UI, or under `web/src/pages/<page>/` for page-specific UI. Presentational components take props and do not fetch.
+2. Put the state logic in a `*-vm.ts` or `*-state.ts` module and test it with Vitest (`npm test`).
+3. Add the route in `web/src/routes.tsx` for the live build. Add it to the demo layout only if the demo should show it.
+4. Run `npm test` and `npm run build` in `web/`.
 
 ### Pull Request Process
 
@@ -650,7 +397,7 @@ git checkout -b feature/your-feature-name
 pytest tests/
 
 # Check code style
-flake8 src/ gui/ scripts/
+flake8 src/ server/ scripts/
 
 # Run type checking (optional)
 mypy src/
@@ -752,8 +499,8 @@ pytest tests/ -v
 # Check GPU availability
 python -c "import torch; print(torch.cuda.is_available())"
 
-# Test GUI
-python -m streamlit run gui/app.py
+# Start the web UI (run `npm run build` in web/ first)
+python -m server --device cuda
 ```
 
 ### Running Tests
@@ -803,35 +550,17 @@ cv2.imwrite(f"debug/crop_{track_id}.jpg", crop)
 import pdb; pdb.set_trace()
 ```
 
-#### Debugging GUI
+#### Debugging the Web UI
 
-**1. Streamlit Debug Mode:**
-```bash
-python -m streamlit run gui/app.py --logger.level=debug
+**1. Backend logs:** run the server in a terminal (`python -m server --device cuda`). Uvicorn logs each request, and job errors are logged with a traceback. Each job's `events.ndjson` in `outputs/jobs/<job id>/` holds its progress and log lines.
+
+**2. Check the API directly:**
+```powershell
+curl.exe http://127.0.0.1:8000/api/health
+curl.exe http://127.0.0.1:8000/api/jobs
 ```
 
-**2. Session State Inspection:**
-```python
-# In any Streamlit page
-st.write("Session State:", st.session_state)
-```
-
-**3. Thread Debugging:**
-```python
-import threading
-logger.debug(f"Active threads: {threading.enumerate()}")
-logger.debug(f"Main thread: {threading.main_thread()}")
-```
-
-**4. Performance Profiling:**
-```python
-import time
-
-start = time.time()
-# ... code to profile ...
-elapsed = time.time() - start
-logger.info(f"Elapsed: {elapsed:.3f}s")
-```
+**3. Browser:** in DevTools, the Network tab shows the `/events` stream and the Console shows frontend errors. For frontend work, run `npm run dev` in `web/`. Vite proxies `/api` to `127.0.0.1:8000`, so start the server first.
 
 #### Common Debug Scenarios
 
@@ -986,7 +715,9 @@ tests/
 │   └── test_preprocessing.py
 ├── integration/           # Module interaction tests
 │   ├── test_pipeline.py
-│   └── test_gui.py
+│   └── test_pipeline_integration.py
+├── server/                # Backend (TestClient, scripted fake pipeline)
+├── smoke/                 # Slow real-GPU acceptance (-m slow)
 └── data/                  # Test fixtures
     ├── sample_images/
     └── sample_videos/
@@ -1097,21 +828,20 @@ print(torch.cuda.memory_reserved() / 1024**3, "GB")
 torch.cuda.empty_cache()
 ```
 
-#### Issue 2: GUI Not Responsive
+#### Issue 2: Job Page Stops Updating
 
 **Symptoms:**
-- UI freezes during processing
-- Buttons not working
+- Progress and rows stop changing while a job is running
+- The job page does not show the final state
 
 **Solutions:**
-1. Ensure processing runs in background thread
-2. Check `st.rerun()` is called regularly
-3. Reduce UI update frequency
+1. Reload the job page. It rebuilds from `GET /api/jobs/{id}` and replays `events.ndjson` over SSE.
+2. Check the job's `status` in `GET /api/jobs/{id}`. If it is still `running` after a server restart, the server marks it `failed` when it starts.
+3. Check the server console for an exception from the job worker.
 
-```python
-# Debug: Check if processing is stuck
-if time.time() - last_update > 10:
-    logger.warning("Processing may be stuck")
+```powershell
+# Check the event log for the last recorded frame
+Get-Content outputs\jobs\<job id>\events.ndjson -Tail 5
 ```
 
 #### Issue 3: Tracks Lost Too Quickly

@@ -414,7 +414,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### T17 — Remove Streamlit/Electron and update docs
 
-- [ ] **Do:** Only after T16 passes and the user agrees: delete `gui/`, drop `streamlit` from `pyproject.toml` and `requirements.txt` (refresh `uv.lock`), update `README.md`, `docs/user_guide.md`, `docs/troubleshooting.md` and `AGENTS.md` (launch commands, layout, remove the in-flight section and the now-wrong `gui/` references). Leave `docs/report/` unchanged.
+- [x] **Do:** Only after T16 passes and the user agrees: delete `gui/`, drop `streamlit` from `pyproject.toml` and `requirements.txt` (refresh `uv.lock`), update `README.md`, `docs/user_guide.md`, `docs/troubleshooting.md` and `AGENTS.md` (launch commands, layout, remove the in-flight section and the now-wrong `gui/` references). Leave `docs/report/` unchanged.
 - **Acceptance:**
   - No remaining imports of `gui` or `streamlit`.
   - `python -m pytest tests/unit` passes.
@@ -446,3 +446,4 @@ Per subtask, obey **`TDD suitable`**: `yes` is strict test-driven-development; `
 | 2026-12-22 | D1 uses local headless Chrome/Edge to verify playback and seeking, API list/detail metadata and sample-only CSV exceptions | material (agreed) |
 | 2026-12-23 | F7 deploys the static demo on Vercel instead of GitHub Pages; no GitHub Actions workflow | material (agreed) |
 | 2026-12-23 | T16 adds `tests/smoke/` (slow-marked real-GPU smoke: devices, video → image → video isolation, live SSE, exports, browser playback, restart recovery) and records the gate in `docs/superpowers/notes/2026-12-23-t16-acceptance-results.md`; no production change | equivalent (agreed) |
+| 2026-12-23 | T17 deletes `gui/` and drops `streamlit` (`uv.lock` loses only the Streamlit tree); also updates `docs/developer_guide.md` and `docs/project_structure.md`, which described the GUI in detail; `docs/report/` untouched | material (agreed) |

@@ -8,7 +8,7 @@ Comprehensive solutions to common issues when developing or using the GTA V ALPR
 - [Detection Problems](#detection-problems)
 - [Recognition Issues](#recognition-issues)
 - [Tracking Problems](#tracking-problems)
-- [GUI Issues](#gui-issues)
+- [Web UI Issues](#web-ui-issues)
 - [Performance Issues](#performance-issues)
 - [Configuration Errors](#configuration-errors)
 - [Model Loading Errors](#model-loading-errors)
@@ -692,170 +692,70 @@ def remove_duplicate_tracks(tracks):
 
 ---
 
-## GUI Issues
+## Web UI Issues
 
-### Issue 12: GUI Freezes During Processing
+### Issue 12: Browser Shows a Blank Page or "Not Found"
 
 **Symptoms:**
-- UI unresponsive after clicking "Start"
-- Streamlit shows "Running..." indefinitely
-- Can't click Stop button
+- `http://127.0.0.1:8000` shows a blank page or an error
+- `http://127.0.0.1:8000/api/health` still responds
 
 **Diagnosis:**
-- Processing not running in background thread
-- Main thread blocked by long operation
-- Missing `st.rerun()` calls
+- The server is running, but the frontend build is missing or outdated. The server serves `web/dist`, which is created by `npm run build`.
 
 **Solution:**
 
-1. **Ensure threaded processing:**
-```python
-# gui/utils/pipeline_wrapper.py
-def start_processing(self, video_path, config):
-    """Start processing in background thread"""
-    thread = threading.Thread(
-        target=self.process_video_threaded,
-        args=(video_path, config),
-        daemon=True  # Important: daemon thread
-    )
-    thread.start()
-    return thread
+1. Build the frontend from the project root:
+```powershell
+cd web
+npm ci
+npm run build
+cd ..
 ```
 
-2. **Add regular reruns:**
-```python
-# gui/app.py
-while st.session_state.processing:
-    # Update UI
-    update_display()
-    
-    # Trigger rerun
-    time.sleep(0.1)
-    st.rerun()
-```
-
-3. **Check daemon flag:**
-```python
-# Thread must be daemon to not block app exit
-thread = threading.Thread(..., daemon=True)
-```
-
-4. **Debug thread state:**
-```python
-import threading
-logger.debug(f"Active threads: {threading.active_count()}")
-for t in threading.enumerate():
-    logger.debug(f"Thread: {t.name}, alive={t.is_alive()}")
-```
+2. Restart `python -m server --device cuda`, then reload the page.
 
 **Prevention:**
-- Always use background threads for long operations
-- Call `st.rerun()` periodically
-- Use daemon threads for automatic cleanup
+- Rebuild `web/dist` after you pull changes to `web/`.
 
 ---
 
-### Issue 13: GUI Shows Outdated Results
+### Issue 13: Image Request Says the Server Is Busy
 
 **Symptoms:**
-- Video finishes but UI shows old frame
-- Metrics not updating
-- Logs not appearing
+- The Image page reports that the server is busy (API error code `inference_busy`, HTTP 409)
+- Your selected image stays in the page
 
 **Diagnosis:**
-- Session state not syncing with thread results
-- Queue not being polled
-- Missing state updates
+- A video job is running. Video and image detection share the GPU, so the server accepts one at a time.
+- `busy` is `true` in `http://127.0.0.1:8000/api/health` while the job runs.
 
 **Solution:**
 
-1. **Poll result queue regularly:**
-```python
-# In main loop
-try:
-    result = st.session_state.result_queue.get(timeout=0.1)
-    # Update session state with result
-    st.session_state.latest_frame = result['frame']
-    st.session_state.tracks = result['tracks']
-except queue.Empty:
-    pass
-```
-
-2. **Force UI refresh:**
-```python
-if st.session_state.processing:
-    st.rerun()
-```
-
-3. **Clear cache after processing:**
-```python
-# After processing completes
-st.cache_data.clear()
-st.cache_resource.clear()
-```
-
-4. **Debug queue state:**
-```python
-logger.debug(f"Queue size: {st.session_state.result_queue.qsize()}")
-```
+1. Wait for the video job to finish, or cancel it on its job page.
+2. Click **Retry** on the Image page.
 
 **Prevention:**
-- Regularly poll queues for results
-- Update session state immediately
-- Implement heartbeat mechanism
+- Run image checks between video jobs, not during them.
 
 ---
 
-### Issue 14: "Too Many Reruns" Error
+### Issue 14: Annotated Video Does Not Play or Seek in the Browser
 
 **Symptoms:**
-```
-StreamlitAPIException: Too many reruns. Please contact support.
-```
+- The video in the job page stays blank, or seeking does nothing
+- The CSV and JSON downloads still work
 
 **Diagnosis:**
-- Infinite rerun loop
-- State change triggering reruns without exit condition
-- Missing guards around `st.rerun()`
+- `ffmpeg_available` is `false` in `http://127.0.0.1:8000/api/health`. Without FFmpeg the server writes `mp4v`, which many browsers cannot play.
 
 **Solution:**
 
-1. **Add rerun guards:**
-```python
-# Track last rerun time
-if 'last_rerun' not in st.session_state:
-    st.session_state.last_rerun = time.time()
-
-# Only rerun if enough time passed
-if time.time() - st.session_state.last_rerun > 0.1:
-    st.session_state.last_rerun = time.time()
-    st.rerun()
-```
-
-2. **Use conditional reruns:**
-```python
-# Only rerun if processing
-if st.session_state.get('processing', False):
-    st.rerun()
-```
-
-3. **Limit rerun frequency:**
-```python
-# Max 10 reruns per second
-time.sleep(0.1)
-st.rerun()
-```
-
-4. **Remove unnecessary reruns:**
-```python
-# Don't rerun after every state update
-# Only rerun when UI needs refreshing
-```
+1. Install FFmpeg and put it on `PATH`, or install the `imageio-ffmpeg` package.
+2. Restart the server, check that `ffmpeg_available` is `true`, and run the job again.
 
 **Prevention:**
-- Always add time delays before reruns
-- Use conditional rerun logic
-- Avoid state changes that trigger automatic reruns
+- Check `ffmpeg_available` after setting up a new machine.
 
 ---
 
@@ -1440,7 +1340,7 @@ python -m venv .venv
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cu118
 pip install ultralytics
 pip install paddlepaddle-gpu paddleocr
-pip install streamlit opencv-python
+pip install opencv-python
 
 # Then other dependencies
 pip install -r requirements.txt
@@ -1452,7 +1352,6 @@ pip install -r requirements.txt
 torch==2.0.1
 ultralytics==8.0.196
 paddleocr==2.6.1
-streamlit==1.28.0
 ```
 
 4. **Check compatibility:**

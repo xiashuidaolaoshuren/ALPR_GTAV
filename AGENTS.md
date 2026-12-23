@@ -17,8 +17,9 @@ GTA V Automatic License Plate Recognition (course project, AIST4010). Video fram
 - `src/` — library code: `detection/`, `recognition/`, `tracking/`, `preprocessing/`, `pipeline/`, `utils/`.
 - `configs/pipeline_config.yaml` — the one real config; `configs/examples/` are variants. Validated by `scripts/utils/validate_config.py`.
 - `scripts/` — CLIs: `process_video.py`, `training/`, `evaluation/`, `inference/`, `annotation/`, `data_ingestion/`, `diagnostics/`, `profiling/`.
-- `gui/` — Streamlit app and Electron wrapper (being replaced by a React + FastAPI web UI; see below).
-- `tests/unit/`, `tests/integration/` — pytest.
+- `server/` — FastAPI backend for the web UI: video jobs with SSE progress, exports, the single-image endpoint, and the built frontend under `web/dist`.
+- `web/` — React + TypeScript + Tailwind v4 + shadcn/ui frontend, with a live build and a static demo build (`npm run build:demo`).
+- `tests/unit/`, `tests/integration/` — pytest. `tests/server/` covers the backend; `tests/smoke/` is the slow, real-GPU acceptance module.
 - `docs/` — user/developer docs. `docs/report/` is the submitted course report; do not edit it unless asked.
 
 ## Environment
@@ -37,7 +38,12 @@ python -m pytest tests/unit/test_tracking.py -k reactivates   # scoped single te
 python -m pytest tests/integration/test_pipeline_integration.py -k track_expiry
 python scripts/utils/validate_config.py configs/pipeline_config.yaml
 python scripts/process_video.py --input in.mp4 --output out.mp4 --export-json r.json
-python -m streamlit run gui/app.py                # current GUI
+python -m pytest tests/server tests/unit          # backend + library suites
+python -m pytest tests/smoke -m slow             # real-GPU acceptance (locked .venv; needs weights and local footage)
+cd web && npm test                                # frontend (Vitest)
+cd web && npm run build                           # live frontend into web/dist
+python -m server --device cuda                    # web UI at http://127.0.0.1:8000 (--device cpu, --host, --port)
+cd web && npm run build:demo                      # static demo build (no server needed)
 ```
 
 Many tests in `tests/integration/test_full_pipeline.py` need PaddleOCR, the weights and local footage; they fail or skip elsewhere. State which tests you actually ran and which could not run.
@@ -59,6 +65,6 @@ Many tests in `tests/integration/test_full_pipeline.py` need PaddleOCR, the weig
 - `scripts/` is imported from `src/pipeline` for config validation; keep that import working.
 - README and some docs describe config keys and scripts that do not exist (`image_size`, `rec_batch_num`, `compare_configurations.py`, `shrimp-rules.md`). Verify against the code, not the README.
 
-## In-flight work
+## Web UI
 
-A separate web UI is planned: React + TypeScript + Tailwind v4 + shadcn/ui frontend (`web/`) and a FastAPI backend (`server/`), replacing `gui/` (Streamlit + Electron). Decisions so far: static demo build for hosting with live processing on the local GPU machine; SSE for live progress/plates; job folders on disk as history; device chosen at server start. The spec will live in `docs/superpowers/specs/`. Until it is approved, do not scaffold `web/` or `server/`.
+The web UI (`server/` + `web/`) replaced the Streamlit GUI. Design decisions: the static demo build is hosted without a server, while live processing runs on the local GPU machine; SSE carries live progress and plates; job folders under `outputs/jobs` are the history; the device is chosen when the server starts. Specs and plans live in `docs/superpowers/`. Keep the job runner and the static demo in sync (`tests/server` and `web/src` cover both).

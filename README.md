@@ -15,11 +15,11 @@ This project implements a complete two-stage ALPR pipeline specifically designed
 3. **Tracking Stage**: ByteTrack maintains plate identity across video frames
 
 **Key Features:**
-- 🎮 **Streamlit GUI** for interactive video processing
+- 🌐 **Web UI** for video jobs with live progress, single-image detection and exports
 - 🚀 Real-time or batch processing of video/images
 - ⚡ GPU-accelerated inference (CUDA 12.1+)
 - 🎯 Multi-object tracking to avoid redundant OCR
-- ⚙️ Configurable pipeline parameters via YAML or GUI
+- ⚙️ Configurable pipeline parameters via YAML or the web UI
 - 🏗️ Modular architecture for easy customization
 - 📊 Performance profiling and optimization tools
 - 📈 Comprehensive evaluation and reporting
@@ -33,7 +33,7 @@ This project implements a complete two-stage ALPR pipeline specifically designed
 - **Detection**: Ultralytics YOLOv8 (fine-tuned on GTA V plates)
 - **Recognition**: PaddleOCR 3.2.0
 - **Tracking**: ByteTrack (integrated with YOLOv8)
-- **GUI**: Streamlit 1.40.2
+- **Web UI**: FastAPI 0.128 backend (`server/`), React + Vite + TypeScript frontend (`web/`)
 - **Computer Vision**: OpenCV 4.10.0
 - **Data Augmentation**: Albumentations 2.0.8
 - **Configuration**: PyYAML 6.0.2
@@ -99,20 +99,26 @@ python models/detection/download_model.py
 # No action needed, downloads on first OCR call
 ```
 
-### 3. Run GUI Application
+### 3. Run the Web UI
 
-**Launch Streamlit interface:**
+Build the frontend once, then start the server. It loads the models when it starts:
 ```powershell
-python -m streamlit run gui/app.py
+cd web
+npm ci
+npm run build
+cd ..
+python -m server --device cuda
 ```
 
-This opens a web interface at `http://localhost:8501` with:
-- Video file upload
-- Real-time parameter adjustment
-- Live processing visualization
-- Results download
+Open `http://127.0.0.1:8000`. Use `--device cpu` on a machine without an NVIDIA GPU. The UI lets you:
+- Start a video job, with live progress, recognized plates and the annotated video as it runs
+- Review finished jobs in History
+- Process a single image
+- Download the summary CSV, detailed JSON and CSV, and the annotated video
 
-**📸 Screenshot:** [_Placeholder: GUI main interface showing video upload and control panel_]
+**📸 Screenshot:** [_Placeholder: Web UI new job page_]
+
+### 4. Command-Line Usage
 
 ### 4. Command-Line Usage
 
@@ -172,8 +178,12 @@ ALPR_GTA5/
 │   ├── diagnostics/       # Environment + dataset checks
 │   ├── profiling/         # Pipeline performance profiling and optimization
 │   └── README.md          # Overview of script layout
+├── server/                 # FastAPI backend for the web UI
+├── web/                    # React frontend (live and static demo builds)
 ├── tests/                  # Test suite
 │   ├── unit/              # Unit tests
+│   ├── server/            # Backend tests
+│   ├── smoke/             # Slow real-GPU acceptance tests
 │   ├── integration/       # Integration tests
 │   └── data/              # Test data fixtures
 ├── docs/                   # Documentation
@@ -183,32 +193,28 @@ ALPR_GTA5/
 
 ## 💻 Usage
 
-### GUI Interface (Recommended for Beginners)
+### Web UI (Recommended for Beginners)
 
-The Streamlit GUI provides an intuitive interface for video processing:
-
-**Launch:**
-```powershell
-python -m streamlit run gui/app.py
-```
+The web UI is served by `python -m server` (see [Run the Web UI](#3-run-the-web-ui)).
 
 **Features:**
-- **📁 Video Upload**: Drag & drop or browse for MP4/AVI/MOV files
-- **⚙️ Parameter Control**: Real-time sliders for confidence, IOU, OCR interval
-- **🎬 Live Preview**: See processing results as they happen
-- **📊 Info Panel**: Track statistics, latest recognitions, live logs
-- **💾 Export**: Download annotated video and results (JSON/CSV)
+- **📁 Video upload**: MP4, AVI, MOV or MKV, up to 500 MB
+- **⚙️ Advanced settings**: Detection, recognition, tracking and preprocessing options, shown with their defaults
+- **🎬 Live progress**: Frame counter, FPS, recognized rows and log lines, streamed over SSE
+- **📊 History**: Finished and cancelled jobs, newest first, each reopened from `outputs/jobs`
+- **🖼️ Single image**: Detections and plate text for one image; the server answers "busy" while a video job runs
+- **💾 Exports**: Summary CSV, detailed JSON and CSV, and the annotated video
 
-**📸 Screenshot:** [_Placeholder: GUI control panel with sliders and buttons_]
+**Basic workflow:**
+1. Open **New job**, choose a video and check the settings (defaults work for most footage)
+2. Click **Start**. The OCR warning appears here when OCR falls back to CPU
+3. Follow progress on the job page. Plates appear as they are read
+4. When the job is done, play the annotated video, click a row to seek to its best frame, and download the exports
+5. Cancel a running job if needed. Cancelling discards its partial results
 
-**Basic Workflow:**
-1. Upload video file (e.g., `video.mp4`)
-2. Adjust parameters (confidence: 0.25, IOU: 0.45, OCR interval: 30)
-3. Click **Start Processing**
-4. Monitor progress in Info Panel
-5. Download results when complete
+**Static demo:** `npm run build:demo` produces a build with two published samples that runs without a server. See [Demo](docs/developer_guide.md#web-ui-architecture).
 
-See [User Guide](docs/user_guide.md) for detailed GUI walkthrough.
+See [User Guide](docs/user_guide.md) for a detailed web UI walkthrough.
 
 ---
 
@@ -453,7 +459,7 @@ git checkout -b feature/your-feature-name
 **3. Test locally:**
 ```powershell
 pytest tests/
-flake8 src/ gui/ scripts/
+flake8 src/ server/ scripts/
 ```
 
 **4. Submit PR:**
@@ -600,14 +606,14 @@ See [Configuration Guide](docs/configuration_guide.md) for tuning parameters.
 2. Install in editable mode: `pip install -e .`
 3. Set PYTHONPATH: `$env:PYTHONPATH = "$PWD"`
 
-#### GUI won't start
+#### Web UI won't start or shows a blank page
 
-**Problem:** Streamlit fails to launch or shows errors
+**Problem:** `python -m server` fails, or the browser opens a blank page
 
 **Solutions:**
-1. Check Streamlit installation: `pip install --upgrade streamlit`
-2. Try different port: `streamlit run gui/app.py --server.port 8502`
-3. Clear cache: `streamlit cache clear`
+1. Build the frontend first: `cd web; npm ci; npm run build`. The server serves `web/dist`, which is missing until you build it.
+2. Use a free port: `python -m server --port 8001`
+3. Check the server log for model-loading errors, such as missing weights in `models/`.
 
 #### No plates detected
 
@@ -655,7 +661,7 @@ See [Troubleshooting Guide](docs/troubleshooting.md) for:
 - 24+ common issues with detailed solutions
 - Installation problems (CUDA, PaddleOCR, version conflicts)
 - Detection, recognition, and tracking issues
-- GUI-specific problems (freezing, outdated results, too many reruns)
+- Web UI problems (page not found, busy image requests, video that will not play)
 - Performance optimization tips
 - Configuration errors
 - Environment setup issues
@@ -665,7 +671,7 @@ See [Troubleshooting Guide](docs/troubleshooting.md) for:
 ## 📚 Documentation
 
 ### For Users
-- **[User Guide](docs/user_guide.md)** - Complete GUI and CLI usage guide
+- **[User Guide](docs/user_guide.md)** - Complete web UI and CLI usage guide
 - **[Configuration Guide](docs/configuration_guide.md)** - All config parameters explained
 - **[Troubleshooting](docs/troubleshooting.md)** - Solutions to common problems
 
@@ -688,7 +694,7 @@ See [Troubleshooting Guide](docs/troubleshooting.md) for:
 - **Ultralytics**: YOLOv8 implementation and training framework
 - **PaddlePaddle**: OCR framework and pre-trained models
 - **ByteTrack**: Multi-object tracking algorithm
-- **Streamlit**: Interactive web application framework
+- **FastAPI** and **React**: web server and interface frameworks
 
 ## 📝 License
 
