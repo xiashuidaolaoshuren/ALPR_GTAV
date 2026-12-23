@@ -1,0 +1,23 @@
+[
+  {
+    "track_id": 1,
+    "text": "46AQV201",
+    "confidence": 0.9984664916992188,
+    "first_frame": 0,
+    "best_frame": 60
+  },
+  {
+    "track_id": 17,
+    "text": "87WJS141",
+    "confidence": 0.9443656206130981,
+    "first_frame": 120,
+    "best_frame": 120
+  },
+  {
+    "track_id": 28,
+    "text": "89EOI572",
+    "confidence": 0.9903312921524048,
+    "first_frame": 168,
+    "best_frame": 170
+  }
+]

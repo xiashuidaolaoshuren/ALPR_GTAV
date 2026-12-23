@@ -361,7 +361,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### D1 — Sample generation script
 
-- [ ] **Do:** `scripts/build_demo_samples.py` runs chosen clips through the same job runner (T6) and copies `job.json`, `summary.json`, `summary.csv`, `plates.json`, `plates.csv`, the annotated video and `index.json` into `web/public/samples/` (`index.json` at the root lists the public `Job` shape day-then-night with `summary: null`, and each `<id>/job.json` is the public detail snapshot). It verifies playback and seeking in a local headless Chrome or Edge and fails closed when a browser is unavailable or the probe fails. Update `.gitignore` to unignore only the sample CSVs.
+- [x] **Do:** `scripts/build_demo_samples.py` runs chosen clips through the same job runner (T6) and copies `job.json`, `summary.json`, `summary.csv`, `plates.json`, `plates.csv`, the annotated video and `index.json` into `web/public/samples/` (`index.json` at the root lists the public `Job` shape day-then-night with `summary: null`, and each `<id>/job.json` is the public detail snapshot). It verifies playback and seeking in a local headless Chrome or Edge and fails closed when a browser is unavailable or the probe fails. Update `.gitignore` to unignore only the sample CSVs.
 - **Consumes:** `JobManager`/`run_job` (T6), `public_job`, `video_is_valid`, `BROWSER_WARNING`.
 - **Produces:** the sample index (the same `Job` shape as the API list) plus the sample files.
 - **Acceptance:**

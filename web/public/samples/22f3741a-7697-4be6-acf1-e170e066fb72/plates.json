@@ -1,0 +1,3563 @@
+{
+  "statistics": {
+    "frames_processed": 180,
+    "total_frames": 180,
+    "sample_rate": 1,
+    "elapsed_time": 55.72801299998537,
+    "fps": 3.229973406732576,
+    "plates_detected": 193,
+    "plates_recognized": 73,
+    "unique_plates": 1
+  },
+  "frames": [
+    {
+      "frame": 0,
+      "timestamp": 0.0,
+      "tracks": [
+        {
+          "id": 1,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.905,
+          "bbox": [
+            937,
+            588,
+            1059,
+            650
+          ],
+          "age": 0
+        },
+        {
+          "id": 2,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.405,
+          "bbox": [
+            1904,
+            364,
+            1919,
+            379
+          ],
+          "age": 0
+        },
+        {
+          "id": 3,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.286,
+          "bbox": [
+            1906,
+            448,
+            1920,
+            474
+          ],
+          "age": 0
+        }
+      ]
+    },
+    {
+      "frame": 1,
+      "timestamp": 0.03333333333333333,
+      "tracks": [
+        {
+          "id": 1,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.917,
+          "bbox": [
+            947,
+            584,
+            1069,
+            647
+          ],
+          "age": 1
+        }
+      ]
+    },
+    {
+      "frame": 2,
+      "timestamp": 0.06666666666666667,
+      "tracks": [
+        {
+          "id": 1,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.911,
+          "bbox": [
+            946,
+            581,
+            1069,
+            643
+          ],
+          "age": 2
+        }
+      ]
+    },
+    {
+      "frame": 3,
+      "timestamp": 0.1,
+      "tracks": [
+        {
+          "id": 1,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.92,
+          "bbox": [
+            945,
+            579,
+            1064,
+            640
+          ],
+          "age": 3
+        }
+      ]
+    },
+    {
+      "frame": 4,
+      "timestamp": 0.13333333333333333,
+      "tracks": [
+        {
+          "id": 1,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.899,
+          "bbox": [
+            942,
+            579,
+            1066,
+            642
+          ],
+          "age": 4
+        }
+      ]
+    },
+    {
+      "frame": 5,
+      "timestamp": 0.16666666666666666,
+      "tracks": []
+    },
+    {
+      "frame": 6,
+      "timestamp": 0.2,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.901,
+          "bbox": [
+            917,
+            625,
+            1182,
+            755
+          ],
+          "age": 0
+        }
+      ]
+    },
+    {
+      "frame": 7,
+      "timestamp": 0.23333333333333334,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.937,
+          "bbox": [
+            930,
+            627,
+            1194,
+            757
+          ],
+          "age": 1
+        }
+      ]
+    },
+    {
+      "frame": 8,
+      "timestamp": 0.26666666666666666,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.927,
+          "bbox": [
+            941,
+            627,
+            1200,
+            755
+          ],
+          "age": 2
+        }
+      ]
+    },
+    {
+      "frame": 9,
+      "timestamp": 0.3,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.906,
+          "bbox": [
+            945,
+            623,
+            1197,
+            748
+          ],
+          "age": 3
+        }
+      ]
+    },
+    {
+      "frame": 10,
+      "timestamp": 0.3333333333333333,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.92,
+          "bbox": [
+            951,
+            621,
+            1187,
+            737
+          ],
+          "age": 4
+        }
+      ]
+    },
+    {
+      "frame": 11,
+      "timestamp": 0.36666666666666664,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.931,
+          "bbox": [
+            949,
+            614,
+            1181,
+            729
+          ],
+          "age": 5
+        }
+      ]
+    },
+    {
+      "frame": 12,
+      "timestamp": 0.4,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.92,
+          "bbox": [
+            948,
+            609,
+            1173,
+            720
+          ],
+          "age": 6
+        }
+      ]
+    },
+    {
+      "frame": 13,
+      "timestamp": 0.43333333333333335,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.908,
+          "bbox": [
+            946,
+            603,
+            1163,
+            711
+          ],
+          "age": 7
+        }
+      ]
+    },
+    {
+      "frame": 14,
+      "timestamp": 0.4666666666666667,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.918,
+          "bbox": [
+            944,
+            597,
+            1158,
+            703
+          ],
+          "age": 8
+        }
+      ]
+    },
+    {
+      "frame": 15,
+      "timestamp": 0.5,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.938,
+          "bbox": [
+            944,
+            592,
+            1150,
+            695
+          ],
+          "age": 9
+        }
+      ]
+    },
+    {
+      "frame": 16,
+      "timestamp": 0.5333333333333333,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.909,
+          "bbox": [
+            943,
+            588,
+            1141,
+            686
+          ],
+          "age": 10
+        }
+      ]
+    },
+    {
+      "frame": 17,
+      "timestamp": 0.5666666666666667,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.919,
+          "bbox": [
+            943,
+            584,
+            1132,
+            678
+          ],
+          "age": 11
+        }
+      ]
+    },
+    {
+      "frame": 18,
+      "timestamp": 0.6,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.927,
+          "bbox": [
+            941,
+            580,
+            1127,
+            672
+          ],
+          "age": 12
+        }
+      ]
+    },
+    {
+      "frame": 19,
+      "timestamp": 0.6333333333333333,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.921,
+          "bbox": [
+            939,
+            577,
+            1122,
+            668
+          ],
+          "age": 13
+        }
+      ]
+    },
+    {
+      "frame": 20,
+      "timestamp": 0.6666666666666666,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.916,
+          "bbox": [
+            938,
+            573,
+            1118,
+            662
+          ],
+          "age": 14
+        }
+      ]
+    },
+    {
+      "frame": 21,
+      "timestamp": 0.7,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.906,
+          "bbox": [
+            937,
+            570,
+            1112,
+            656
+          ],
+          "age": 15
+        }
+      ]
+    },
+    {
+      "frame": 22,
+      "timestamp": 0.7333333333333333,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.9,
+          "bbox": [
+            936,
+            566,
+            1104,
+            649
+          ],
+          "age": 16
+        }
+      ]
+    },
+    {
+      "frame": 23,
+      "timestamp": 0.7666666666666667,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.896,
+          "bbox": [
+            936,
+            564,
+            1099,
+            644
+          ],
+          "age": 17
+        }
+      ]
+    },
+    {
+      "frame": 24,
+      "timestamp": 0.8,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.904,
+          "bbox": [
+            935,
+            561,
+            1096,
+            641
+          ],
+          "age": 18
+        }
+      ]
+    },
+    {
+      "frame": 25,
+      "timestamp": 0.8333333333333334,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.912,
+          "bbox": [
+            933,
+            556,
+            1094,
+            637
+          ],
+          "age": 19
+        }
+      ]
+    },
+    {
+      "frame": 26,
+      "timestamp": 0.8666666666666667,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.904,
+          "bbox": [
+            932,
+            554,
+            1089,
+            632
+          ],
+          "age": 20
+        }
+      ]
+    },
+    {
+      "frame": 27,
+      "timestamp": 0.9,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.896,
+          "bbox": [
+            925,
+            555,
+            1077,
+            630
+          ],
+          "age": 21
+        }
+      ]
+    },
+    {
+      "frame": 28,
+      "timestamp": 0.9333333333333333,
+      "tracks": [
+        {
+          "id": 5,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.896,
+          "bbox": [
+            907,
+            556,
+            1055,
+            629
+          ],
+          "age": 22
+        }
+      ]
+    },
+    {
+      "frame": 29,
+      "timestamp": 0.9666666666666667,
+      "tracks": [
+        {
+          "id": 1,
+          "text": "85TSV030",
+          "ocr_confidence": 0.999,
+          "detection_confidence": 0.889,
+          "bbox": [
+            960,
+            559,
+            1103,
+            632
+          ],
+          "age": 5
+        }
+      ]
+    },
+    {
+      "frame": 30,
+      "timestamp": 1.0,
+      "tracks": []
+    },
+    {
+      "frame": 31,
+      "timestamp": 1.0333333333333334,
+      "tracks": []
+    },
+    {
+      "frame": 32,
+      "timestamp": 1.0666666666666667,
+      "tracks": []
+    },
+    {
+      "frame": 33,
+      "timestamp": 1.1,
+      "tracks": []
+    },
+    {
+      "frame": 34,
+      "timestamp": 1.1333333333333333,
+      "tracks": []
+    },
+    {
+      "frame": 35,
+      "timestamp": 1.1666666666666667,
+      "tracks": []
+    },
+    {
+      "frame": 36,
+      "timestamp": 1.2,
+      "tracks": []
+    },
+    {
+      "frame": 37,
+      "timestamp": 1.2333333333333334,
+      "tracks": []
+    },
+    {
+      "frame": 38,
+      "timestamp": 1.2666666666666666,
+      "tracks": []
+    },
+    {
+      "frame": 39,
+      "timestamp": 1.3,
+      "tracks": [
+        {
+          "id": 21,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.627,
+          "bbox": [
+            436,
+            356,
+            460,
+            370
+          ],
+          "age": 0
+        }
+      ]
+    },
+    {
+      "frame": 40,
+      "timestamp": 1.3333333333333333,
+      "tracks": [
+        {
+          "id": 21,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.615,
+          "bbox": [
+            436,
+            356,
+            459,
+            369
+          ],
+          "age": 1
+        }
+      ]
+    },
+    {
+      "frame": 41,
+      "timestamp": 1.3666666666666667,
+      "tracks": []
+    },
+    {
+      "frame": 42,
+      "timestamp": 1.4,
+      "tracks": []
+    },
+    {
+      "frame": 43,
+      "timestamp": 1.4333333333333333,
+      "tracks": []
+    },
+    {
+      "frame": 44,
+      "timestamp": 1.4666666666666666,
+      "tracks": [
+        {
+          "id": 24,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.747,
+          "bbox": [
+            380,
+            361,
+            401,
+            374
+          ],
+          "age": 0
+        }
+      ]
+    },
+    {
+      "frame": 45,
+      "timestamp": 1.5,
+      "tracks": [
+        {
+          "id": 24,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.745,
+          "bbox": [
+            378,
+            361,
+            399,
+            374
+          ],
+          "age": 1
+        }
+      ]
+    },
+    {
+      "frame": 46,
+      "timestamp": 1.5333333333333334,
+      "tracks": [
+        {
+          "id": 24,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.764,
+          "bbox": [
+            373,
+            363,
+            392,
+            375
+          ],
+          "age": 2
+        }
+      ]
+    },
+    {
+      "frame": 47,
+      "timestamp": 1.5666666666666667,
+      "tracks": [
+        {
+          "id": 24,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.712,
+          "bbox": [
+            368,
+            364,
+            387,
+            376
+          ],
+          "age": 3
+        }
+      ]
+    },
+    {
+      "frame": 48,
+      "timestamp": 1.6,
+      "tracks": [
+        {
+          "id": 24,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.761,
+          "bbox": [
+            365,
+            364,
+            385,
+            376
+          ],
+          "age": 4
+        }
+      ]
+    },
+    {
+      "frame": 49,
+      "timestamp": 1.6333333333333333,
+      "tracks": [
+        {
+          "id": 24,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.775,
+          "bbox": [
+            361,
+            367,
+            381,
+            380
+          ],
+          "age": 5
+        }
+      ]
+    },
+    {
+      "frame": 50,
+      "timestamp": 1.6666666666666667,
+      "tracks": [
+        {
+          "id": 24,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.794,
+          "bbox": [
+            356,
+            369,
+            376,
+            382
+          ],
+          "age": 6
+        }
+      ]
+    },
+    {
+      "frame": 51,
+      "timestamp": 1.7,
+      "tracks": [
+        {
+          "id": 24,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.771,
+          "bbox": [
+            353,
+            370,
+            373,
+            383
+          ],
+          "age": 7
+        }
+      ]
+    },
+    {
+      "frame": 52,
+      "timestamp": 1.7333333333333334,
+      "tracks": [
+        {
+          "id": 24,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.688,
+          "bbox": [
+            351,
+            371,
+            371,
+            384
+          ],
+          "age": 8
+        }
+      ]
+    },
+    {
+      "frame": 53,
+      "timestamp": 1.7666666666666666,
+      "tracks": []
+    },
+    {
+      "frame": 54,
+      "timestamp": 1.8,
+      "tracks": []
+    },
+    {
+      "frame": 55,
+      "timestamp": 1.8333333333333333,
+      "tracks": []
+    },
+    {
+      "frame": 56,
+      "timestamp": 1.8666666666666667,
+      "tracks": [
+        {
+          "id": 40,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.762,
+          "bbox": [
+            238,
+            346,
+            263,
+            361
+          ],
+          "age": 0
+        }
+      ]
+    },
+    {
+      "frame": 57,
+      "timestamp": 1.9,
+      "tracks": [
+        {
+          "id": 40,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.794,
+          "bbox": [
+            232,
+            346,
+            259,
+            362
+          ],
+          "age": 1
+        }
+      ]
+    },
+    {
+      "frame": 58,
+      "timestamp": 1.9333333333333333,
+      "tracks": [
+        {
+          "id": 40,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.797,
+          "bbox": [
+            226,
+            346,
+            252,
+            361
+          ],
+          "age": 2
+        }
+      ]
+    },
+    {
+      "frame": 59,
+      "timestamp": 1.9666666666666666,
+      "tracks": [
+        {
+          "id": 40,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.779,
+          "bbox": [
+            222,
+            347,
+            249,
+            363
+          ],
+          "age": 3
+        }
+      ]
+    },
+    {
+      "frame": 60,
+      "timestamp": 2.0,
+      "tracks": [
+        {
+          "id": 40,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.696,
+          "bbox": [
+            219,
+            347,
+            247,
+            363
+          ],
+          "age": 4
+        }
+      ]
+    },
+    {
+      "frame": 61,
+      "timestamp": 2.033333333333333,
+      "tracks": [
+        {
+          "id": 40,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.709,
+          "bbox": [
+            215,
+            347,
+            243,
+            363
+          ],
+          "age": 5
+        }
+      ]
+    },
+    {
+      "frame": 62,
+      "timestamp": 2.066666666666667,
+      "tracks": [
+        {
+          "id": 40,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.601,
+          "bbox": [
+            215,
+            347,
+            241,
+            363
+          ],
+          "age": 6
+        }
+      ]
+    },
+    {
+      "frame": 63,
+      "timestamp": 2.1,
+      "tracks": [
+        {
+          "id": 40,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.64,
+          "bbox": [
+            215,
+            347,
+            241,
+            362
+          ],
+          "age": 7
+        }
+      ]
+    },
+    {
+      "frame": 64,
+      "timestamp": 2.1333333333333333,
+      "tracks": [
+        {
+          "id": 40,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.711,
+          "bbox": [
+            215,
+            347,
+            241,
+            362
+          ],
+          "age": 8
+        }
+      ]
+    },
+    {
+      "frame": 65,
+      "timestamp": 2.1666666666666665,
+      "tracks": [
+        {
+          "id": 40,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.7,
+          "bbox": [
+            215,
+            347,
+            240,
+            362
+          ],
+          "age": 9
+        }
+      ]
+    },
+    {
+      "frame": 66,
+      "timestamp": 2.2,
+      "tracks": [
+        {
+          "id": 40,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.806,
+          "bbox": [
+            215,
+            346,
+            241,
+            361
+          ],
+          "age": 10
+        }
+      ]
+    },
+    {
+      "frame": 67,
+      "timestamp": 2.2333333333333334,
+      "tracks": [
+        {
+          "id": 40,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.798,
+          "bbox": [
+            215,
+            345,
+            241,
+            360
+          ],
+          "age": 11
+        }
+      ]
+    },
+    {
+      "frame": 68,
+      "timestamp": 2.2666666666666666,
+      "tracks": [
+        {
+          "id": 40,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.798,
+          "bbox": [
+            215,
+            345,
+            241,
+            360
+          ],
+          "age": 12
+        }
+      ]
+    },
+    {
+      "frame": 69,
+      "timestamp": 2.3,
+      "tracks": [
+        {
+          "id": 40,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.786,
+          "bbox": [
+            215,
+            345,
+            241,
+            360
+          ],
+          "age": 13
+        }
+      ]
+    },
+    {
+      "frame": 70,
+      "timestamp": 2.3333333333333335,
+      "tracks": [
+        {
+          "id": 40,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.717,
+          "bbox": [
+            215,
+            345,
+            241,
+            360
+          ],
+          "age": 14
+        },
+        {
+          "id": 55,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.794,
+          "bbox": [
+            1508,
+            597,
+            1547,
+            649
+          ],
+          "age": 0
+        }
+      ]
+    },
+    {
+      "frame": 71,
+      "timestamp": 2.3666666666666667,
+      "tracks": [
+        {
+          "id": 40,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.696,
+          "bbox": [
+            215,
+            345,
+            240,
+            360
+          ],
+          "age": 15
+        },
+        {
+          "id": 55,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.826,
+          "bbox": [
+            1489,
+            593,
+            1530,
+            648
+          ],
+          "age": 1
+        }
+      ]
+    },
+    {
+      "frame": 72,
+      "timestamp": 2.4,
+      "tracks": [
+        {
+          "id": 40,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.708,
+          "bbox": [
+            215,
+            345,
+            240,
+            360
+          ],
+          "age": 16
+        },
+        {
+          "id": 55,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.824,
+          "bbox": [
+            1471,
+            591,
+            1512,
+            645
+          ],
+          "age": 2
+        }
+      ]
+    },
+    {
+      "frame": 73,
+      "timestamp": 2.433333333333333,
+      "tracks": [
+        {
+          "id": 40,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.688,
+          "bbox": [
+            215,
+            345,
+            240,
+            360
+          ],
+          "age": 17
+        },
+        {
+          "id": 55,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.76,
+          "bbox": [
+            1452,
+            589,
+            1492,
+            642
+          ],
+          "age": 3
+        }
+      ]
+    },
+    {
+      "frame": 74,
+      "timestamp": 2.466666666666667,
+      "tracks": [
+        {
+          "id": 40,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.751,
+          "bbox": [
+            220,
+            346,
+            245,
+            360
+          ],
+          "age": 18
+        },
+        {
+          "id": 55,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.828,
+          "bbox": [
+            1439,
+            586,
+            1480,
+            640
+          ],
+          "age": 4
+        }
+      ]
+    },
+    {
+      "frame": 75,
+      "timestamp": 2.5,
+      "tracks": [
+        {
+          "id": 55,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.832,
+          "bbox": [
+            1433,
+            584,
+            1474,
+            637
+          ],
+          "age": 5
+        }
+      ]
+    },
+    {
+      "frame": 76,
+      "timestamp": 2.533333333333333,
+      "tracks": [
+        {
+          "id": 55,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.817,
+          "bbox": [
+            1421,
+            582,
+            1463,
+            635
+          ],
+          "age": 6
+        },
+        {
+          "id": 61,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.614,
+          "bbox": [
+            238,
+            348,
+            263,
+            361
+          ],
+          "age": 0
+        }
+      ]
+    },
+    {
+      "frame": 77,
+      "timestamp": 2.566666666666667,
+      "tracks": [
+        {
+          "id": 55,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.858,
+          "bbox": [
+            1407,
+            579,
+            1449,
+            632
+          ],
+          "age": 7
+        },
+        {
+          "id": 61,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.726,
+          "bbox": [
+            239,
+            348,
+            264,
+            361
+          ],
+          "age": 1
+        }
+      ]
+    },
+    {
+      "frame": 78,
+      "timestamp": 2.6,
+      "tracks": [
+        {
+          "id": 55,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.854,
+          "bbox": [
+            1392,
+            576,
+            1435,
+            629
+          ],
+          "age": 8
+        },
+        {
+          "id": 61,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.614,
+          "bbox": [
+            241,
+            349,
+            266,
+            362
+          ],
+          "age": 2
+        }
+      ]
+    },
+    {
+      "frame": 79,
+      "timestamp": 2.6333333333333333,
+      "tracks": [
+        {
+          "id": 55,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.853,
+          "bbox": [
+            1384,
+            574,
+            1426,
+            627
+          ],
+          "age": 9
+        },
+        {
+          "id": 61,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.714,
+          "bbox": [
+            250,
+            350,
+            275,
+            363
+          ],
+          "age": 3
+        }
+      ]
+    },
+    {
+      "frame": 80,
+      "timestamp": 2.6666666666666665,
+      "tracks": [
+        {
+          "id": 55,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.851,
+          "bbox": [
+            1387,
+            573,
+            1428,
+            625
+          ],
+          "age": 10
+        }
+      ]
+    },
+    {
+      "frame": 81,
+      "timestamp": 2.7,
+      "tracks": []
+    },
+    {
+      "frame": 82,
+      "timestamp": 2.7333333333333334,
+      "tracks": [
+        {
+          "id": 63,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.864,
+          "bbox": [
+            1397,
+            569,
+            1449,
+            621
+          ],
+          "age": 0
+        },
+        {
+          "id": 64,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.709,
+          "bbox": [
+            322,
+            356,
+            347,
+            370
+          ],
+          "age": 0
+        }
+      ]
+    },
+    {
+      "frame": 83,
+      "timestamp": 2.7666666666666666,
+      "tracks": [
+        {
+          "id": 63,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.863,
+          "bbox": [
+            1386,
+            566,
+            1438,
+            619
+          ],
+          "age": 1
+        },
+        {
+          "id": 64,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.709,
+          "bbox": [
+            322,
+            356,
+            347,
+            370
+          ],
+          "age": 1
+        }
+      ]
+    },
+    {
+      "frame": 84,
+      "timestamp": 2.8,
+      "tracks": [
+        {
+          "id": 63,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.882,
+          "bbox": [
+            1369,
+            566,
+            1419,
+            616
+          ],
+          "age": 2
+        }
+      ]
+    },
+    {
+      "frame": 85,
+      "timestamp": 2.8333333333333335,
+      "tracks": [
+        {
+          "id": 63,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.867,
+          "bbox": [
+            1354,
+            564,
+            1403,
+            613
+          ],
+          "age": 3
+        }
+      ]
+    },
+    {
+      "frame": 86,
+      "timestamp": 2.8666666666666667,
+      "tracks": [
+        {
+          "id": 63,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.867,
+          "bbox": [
+            1339,
+            562,
+            1386,
+            610
+          ],
+          "age": 4
+        }
+      ]
+    },
+    {
+      "frame": 87,
+      "timestamp": 2.9,
+      "tracks": [
+        {
+          "id": 63,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.854,
+          "bbox": [
+            1325,
+            560,
+            1374,
+            608
+          ],
+          "age": 5
+        }
+      ]
+    },
+    {
+      "frame": 88,
+      "timestamp": 2.933333333333333,
+      "tracks": [
+        {
+          "id": 63,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.846,
+          "bbox": [
+            1311,
+            558,
+            1359,
+            605
+          ],
+          "age": 6
+        }
+      ]
+    },
+    {
+      "frame": 89,
+      "timestamp": 2.966666666666667,
+      "tracks": [
+        {
+          "id": 63,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.848,
+          "bbox": [
+            1298,
+            557,
+            1346,
+            604
+          ],
+          "age": 7
+        },
+        {
+          "id": 64,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.558,
+          "bbox": [
+            320,
+            358,
+            345,
+            373
+          ],
+          "age": 2
+        }
+      ]
+    },
+    {
+      "frame": 90,
+      "timestamp": 3.0,
+      "tracks": [
+        {
+          "id": 63,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.862,
+          "bbox": [
+            1281,
+            558,
+            1329,
+            605
+          ],
+          "age": 8
+        },
+        {
+          "id": 64,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.541,
+          "bbox": [
+            318,
+            362,
+            341,
+            376
+          ],
+          "age": 3
+        }
+      ]
+    },
+    {
+      "frame": 91,
+      "timestamp": 3.033333333333333,
+      "tracks": [
+        {
+          "id": 63,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.869,
+          "bbox": [
+            1264,
+            560,
+            1313,
+            607
+          ],
+          "age": 9
+        }
+      ]
+    },
+    {
+      "frame": 92,
+      "timestamp": 3.066666666666667,
+      "tracks": [
+        {
+          "id": 63,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.875,
+          "bbox": [
+            1248,
+            561,
+            1296,
+            608
+          ],
+          "age": 10
+        },
+        {
+          "id": 66,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.671,
+          "bbox": [
+            309,
+            370,
+            333,
+            384
+          ],
+          "age": 0
+        }
+      ]
+    },
+    {
+      "frame": 93,
+      "timestamp": 3.1,
+      "tracks": [
+        {
+          "id": 63,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.866,
+          "bbox": [
+            1235,
+            561,
+            1283,
+            607
+          ],
+          "age": 11
+        },
+        {
+          "id": 66,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.615,
+          "bbox": [
+            308,
+            371,
+            333,
+            385
+          ],
+          "age": 1
+        }
+      ]
+    },
+    {
+      "frame": 94,
+      "timestamp": 3.1333333333333333,
+      "tracks": [
+        {
+          "id": 63,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.867,
+          "bbox": [
+            1225,
+            558,
+            1274,
+            604
+          ],
+          "age": 12
+        }
+      ]
+    },
+    {
+      "frame": 95,
+      "timestamp": 3.1666666666666665,
+      "tracks": [
+        {
+          "id": 55,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.874,
+          "bbox": [
+            1244,
+            555,
+            1285,
+            601
+          ],
+          "age": 11
+        }
+      ]
+    },
+    {
+      "frame": 96,
+      "timestamp": 3.2,
+      "tracks": []
+    },
+    {
+      "frame": 97,
+      "timestamp": 3.2333333333333334,
+      "tracks": []
+    },
+    {
+      "frame": 98,
+      "timestamp": 3.2666666666666666,
+      "tracks": []
+    },
+    {
+      "frame": 99,
+      "timestamp": 3.3,
+      "tracks": []
+    },
+    {
+      "frame": 100,
+      "timestamp": 3.3333333333333335,
+      "tracks": []
+    },
+    {
+      "frame": 101,
+      "timestamp": 3.3666666666666667,
+      "tracks": []
+    },
+    {
+      "frame": 102,
+      "timestamp": 3.4,
+      "tracks": []
+    },
+    {
+      "frame": 103,
+      "timestamp": 3.433333333333333,
+      "tracks": []
+    },
+    {
+      "frame": 104,
+      "timestamp": 3.466666666666667,
+      "tracks": []
+    },
+    {
+      "frame": 105,
+      "timestamp": 3.5,
+      "tracks": []
+    },
+    {
+      "frame": 106,
+      "timestamp": 3.533333333333333,
+      "tracks": []
+    },
+    {
+      "frame": 107,
+      "timestamp": 3.566666666666667,
+      "tracks": []
+    },
+    {
+      "frame": 108,
+      "timestamp": 3.6,
+      "tracks": [
+        {
+          "id": 92,
+          "text": "85TSV030",
+          "ocr_confidence": 0.994,
+          "detection_confidence": 0.86,
+          "bbox": [
+            811,
+            566,
+            874,
+            600
+          ],
+          "age": 0
+        }
+      ]
+    },
+    {
+      "frame": 109,
+      "timestamp": 3.6333333333333333,
+      "tracks": [
+        {
+          "id": 92,
+          "text": "85TSV030",
+          "ocr_confidence": 0.994,
+          "detection_confidence": 0.86,
+          "bbox": [
+            814,
+            565,
+            876,
+            599
+          ],
+          "age": 1
+        }
+      ]
+    },
+    {
+      "frame": 110,
+      "timestamp": 3.6666666666666665,
+      "tracks": []
+    },
+    {
+      "frame": 111,
+      "timestamp": 3.7,
+      "tracks": []
+    },
+    {
+      "frame": 112,
+      "timestamp": 3.7333333333333334,
+      "tracks": []
+    },
+    {
+      "frame": 113,
+      "timestamp": 3.7666666666666666,
+      "tracks": [
+        {
+          "id": 92,
+          "text": "85TSV030",
+          "ocr_confidence": 0.994,
+          "detection_confidence": 0.859,
+          "bbox": [
+            805,
+            564,
+            863,
+            596
+          ],
+          "age": 2
+        }
+      ]
+    },
+    {
+      "frame": 114,
+      "timestamp": 3.8,
+      "tracks": []
+    },
+    {
+      "frame": 115,
+      "timestamp": 3.8333333333333335,
+      "tracks": []
+    },
+    {
+      "frame": 116,
+      "timestamp": 3.8666666666666667,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.87,
+          "bbox": [
+            905,
+            571,
+            958,
+            601
+          ],
+          "age": 0
+        }
+      ]
+    },
+    {
+      "frame": 117,
+      "timestamp": 3.9,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.869,
+          "bbox": [
+            908,
+            571,
+            960,
+            600
+          ],
+          "age": 1
+        }
+      ]
+    },
+    {
+      "frame": 118,
+      "timestamp": 3.933333333333333,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.87,
+          "bbox": [
+            913,
+            571,
+            962,
+            599
+          ],
+          "age": 2
+        }
+      ]
+    },
+    {
+      "frame": 119,
+      "timestamp": 3.966666666666667,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.857,
+          "bbox": [
+            915,
+            571,
+            967,
+            601
+          ],
+          "age": 3
+        }
+      ]
+    },
+    {
+      "frame": 120,
+      "timestamp": 4.0,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.857,
+          "bbox": [
+            919,
+            571,
+            970,
+            600
+          ],
+          "age": 4
+        }
+      ]
+    },
+    {
+      "frame": 121,
+      "timestamp": 4.033333333333333,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.872,
+          "bbox": [
+            922,
+            571,
+            972,
+            599
+          ],
+          "age": 5
+        }
+      ]
+    },
+    {
+      "frame": 122,
+      "timestamp": 4.066666666666666,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.865,
+          "bbox": [
+            926,
+            570,
+            975,
+            598
+          ],
+          "age": 6
+        }
+      ]
+    },
+    {
+      "frame": 123,
+      "timestamp": 4.1,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.86,
+          "bbox": [
+            929,
+            570,
+            978,
+            597
+          ],
+          "age": 7
+        }
+      ]
+    },
+    {
+      "frame": 124,
+      "timestamp": 4.133333333333334,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.845,
+          "bbox": [
+            932,
+            570,
+            980,
+            597
+          ],
+          "age": 8
+        }
+      ]
+    },
+    {
+      "frame": 125,
+      "timestamp": 4.166666666666667,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.845,
+          "bbox": [
+            934,
+            569,
+            984,
+            597
+          ],
+          "age": 9
+        }
+      ]
+    },
+    {
+      "frame": 126,
+      "timestamp": 4.2,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.854,
+          "bbox": [
+            937,
+            570,
+            986,
+            597
+          ],
+          "age": 10
+        }
+      ]
+    },
+    {
+      "frame": 127,
+      "timestamp": 4.233333333333333,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.842,
+          "bbox": [
+            946,
+            571,
+            994,
+            598
+          ],
+          "age": 11
+        }
+      ]
+    },
+    {
+      "frame": 128,
+      "timestamp": 4.266666666666667,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.864,
+          "bbox": [
+            954,
+            571,
+            1003,
+            599
+          ],
+          "age": 12
+        }
+      ]
+    },
+    {
+      "frame": 129,
+      "timestamp": 4.3,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.852,
+          "bbox": [
+            959,
+            572,
+            1007,
+            598
+          ],
+          "age": 13
+        }
+      ]
+    },
+    {
+      "frame": 130,
+      "timestamp": 4.333333333333333,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.864,
+          "bbox": [
+            963,
+            574,
+            1011,
+            601
+          ],
+          "age": 14
+        }
+      ]
+    },
+    {
+      "frame": 131,
+      "timestamp": 4.366666666666666,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.863,
+          "bbox": [
+            966,
+            575,
+            1014,
+            602
+          ],
+          "age": 15
+        }
+      ]
+    },
+    {
+      "frame": 132,
+      "timestamp": 4.4,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.867,
+          "bbox": [
+            968,
+            577,
+            1016,
+            604
+          ],
+          "age": 16
+        }
+      ]
+    },
+    {
+      "frame": 133,
+      "timestamp": 4.433333333333334,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.871,
+          "bbox": [
+            970,
+            577,
+            1018,
+            604
+          ],
+          "age": 17
+        }
+      ]
+    },
+    {
+      "frame": 134,
+      "timestamp": 4.466666666666667,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.873,
+          "bbox": [
+            973,
+            577,
+            1021,
+            604
+          ],
+          "age": 18
+        }
+      ]
+    },
+    {
+      "frame": 135,
+      "timestamp": 4.5,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.867,
+          "bbox": [
+            975,
+            577,
+            1022,
+            604
+          ],
+          "age": 19
+        }
+      ]
+    },
+    {
+      "frame": 136,
+      "timestamp": 4.533333333333333,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.864,
+          "bbox": [
+            977,
+            578,
+            1023,
+            604
+          ],
+          "age": 20
+        }
+      ]
+    },
+    {
+      "frame": 137,
+      "timestamp": 4.566666666666666,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.869,
+          "bbox": [
+            976,
+            579,
+            1023,
+            606
+          ],
+          "age": 21
+        }
+      ]
+    },
+    {
+      "frame": 138,
+      "timestamp": 4.6,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.861,
+          "bbox": [
+            970,
+            580,
+            1017,
+            606
+          ],
+          "age": 22
+        }
+      ]
+    },
+    {
+      "frame": 139,
+      "timestamp": 4.633333333333334,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.863,
+          "bbox": [
+            966,
+            582,
+            1011,
+            607
+          ],
+          "age": 23
+        }
+      ]
+    },
+    {
+      "frame": 140,
+      "timestamp": 4.666666666666667,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.849,
+          "bbox": [
+            964,
+            585,
+            1008,
+            609
+          ],
+          "age": 24
+        }
+      ]
+    },
+    {
+      "frame": 141,
+      "timestamp": 4.7,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.857,
+          "bbox": [
+            962,
+            586,
+            1006,
+            610
+          ],
+          "age": 25
+        }
+      ]
+    },
+    {
+      "frame": 142,
+      "timestamp": 4.733333333333333,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.865,
+          "bbox": [
+            963,
+            587,
+            1007,
+            611
+          ],
+          "age": 26
+        }
+      ]
+    },
+    {
+      "frame": 143,
+      "timestamp": 4.766666666666667,
+      "tracks": [
+        {
+          "id": 98,
+          "text": "85TSV030",
+          "ocr_confidence": 0.989,
+          "detection_confidence": 0.863,
+          "bbox": [
+            962,
+            591,
+            1013,
+            619
+          ],
+          "age": 27
+        }
+      ]
+    },
+    {
+      "frame": 144,
+      "timestamp": 4.8,
+      "tracks": []
+    },
+    {
+      "frame": 145,
+      "timestamp": 4.833333333333333,
+      "tracks": [
+        {
+          "id": 104,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.879,
+          "bbox": [
+            966,
+            611,
+            1031,
+            648
+          ],
+          "age": 0
+        }
+      ]
+    },
+    {
+      "frame": 146,
+      "timestamp": 4.866666666666666,
+      "tracks": [
+        {
+          "id": 104,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.873,
+          "bbox": [
+            968,
+            611,
+            1034,
+            648
+          ],
+          "age": 1
+        },
+        {
+          "id": 106,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.377,
+          "bbox": [
+            1361,
+            462,
+            1380,
+            475
+          ],
+          "age": 0
+        }
+      ]
+    },
+    {
+      "frame": 147,
+      "timestamp": 4.9,
+      "tracks": [
+        {
+          "id": 104,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.874,
+          "bbox": [
+            971,
+            611,
+            1036,
+            647
+          ],
+          "age": 2
+        },
+        {
+          "id": 106,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.44,
+          "bbox": [
+            1359,
+            462,
+            1378,
+            475
+          ],
+          "age": 1
+        }
+      ]
+    },
+    {
+      "frame": 148,
+      "timestamp": 4.933333333333334,
+      "tracks": [
+        {
+          "id": 104,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.878,
+          "bbox": [
+            972,
+            609,
+            1039,
+            646
+          ],
+          "age": 3
+        },
+        {
+          "id": 106,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.362,
+          "bbox": [
+            1359,
+            462,
+            1378,
+            475
+          ],
+          "age": 2
+        },
+        {
+          "id": 107,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.473,
+          "bbox": [
+            794,
+            519,
+            816,
+            531
+          ],
+          "age": 0
+        }
+      ]
+    },
+    {
+      "frame": 149,
+      "timestamp": 4.966666666666667,
+      "tracks": [
+        {
+          "id": 104,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.883,
+          "bbox": [
+            975,
+            608,
+            1043,
+            645
+          ],
+          "age": 4
+        },
+        {
+          "id": 106,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.431,
+          "bbox": [
+            1358,
+            462,
+            1378,
+            475
+          ],
+          "age": 3
+        },
+        {
+          "id": 107,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.49,
+          "bbox": [
+            793,
+            519,
+            813,
+            531
+          ],
+          "age": 1
+        }
+      ]
+    },
+    {
+      "frame": 150,
+      "timestamp": 5.0,
+      "tracks": [
+        {
+          "id": 104,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.877,
+          "bbox": [
+            979,
+            607,
+            1045,
+            643
+          ],
+          "age": 5
+        },
+        {
+          "id": 106,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.414,
+          "bbox": [
+            1358,
+            462,
+            1378,
+            475
+          ],
+          "age": 4
+        },
+        {
+          "id": 107,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.496,
+          "bbox": [
+            791,
+            520,
+            811,
+            530
+          ],
+          "age": 2
+        }
+      ]
+    },
+    {
+      "frame": 151,
+      "timestamp": 5.033333333333333,
+      "tracks": [
+        {
+          "id": 104,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.864,
+          "bbox": [
+            983,
+            607,
+            1048,
+            643
+          ],
+          "age": 6
+        },
+        {
+          "id": 106,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.454,
+          "bbox": [
+            1358,
+            462,
+            1377,
+            475
+          ],
+          "age": 5
+        },
+        {
+          "id": 107,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.52,
+          "bbox": [
+            789,
+            519,
+            809,
+            531
+          ],
+          "age": 3
+        }
+      ]
+    },
+    {
+      "frame": 152,
+      "timestamp": 5.066666666666666,
+      "tracks": [
+        {
+          "id": 104,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.867,
+          "bbox": [
+            986,
+            606,
+            1051,
+            642
+          ],
+          "age": 7
+        },
+        {
+          "id": 106,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.54,
+          "bbox": [
+            1359,
+            463,
+            1378,
+            475
+          ],
+          "age": 6
+        },
+        {
+          "id": 107,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.422,
+          "bbox": [
+            785,
+            519,
+            805,
+            531
+          ],
+          "age": 4
+        }
+      ]
+    },
+    {
+      "frame": 153,
+      "timestamp": 5.1,
+      "tracks": [
+        {
+          "id": 104,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.861,
+          "bbox": [
+            990,
+            605,
+            1054,
+            641
+          ],
+          "age": 8
+        },
+        {
+          "id": 106,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.469,
+          "bbox": [
+            1360,
+            463,
+            1378,
+            475
+          ],
+          "age": 7
+        },
+        {
+          "id": 107,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.447,
+          "bbox": [
+            782,
+            519,
+            803,
+            531
+          ],
+          "age": 5
+        }
+      ]
+    },
+    {
+      "frame": 154,
+      "timestamp": 5.133333333333334,
+      "tracks": [
+        {
+          "id": 104,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.854,
+          "bbox": [
+            993,
+            605,
+            1056,
+            640
+          ],
+          "age": 9
+        },
+        {
+          "id": 106,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.331,
+          "bbox": [
+            1360,
+            463,
+            1379,
+            475
+          ],
+          "age": 8
+        },
+        {
+          "id": 107,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.412,
+          "bbox": [
+            780,
+            519,
+            802,
+            531
+          ],
+          "age": 6
+        }
+      ]
+    },
+    {
+      "frame": 155,
+      "timestamp": 5.166666666666667,
+      "tracks": [
+        {
+          "id": 104,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.865,
+          "bbox": [
+            997,
+            604,
+            1058,
+            639
+          ],
+          "age": 10
+        },
+        {
+          "id": 106,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.392,
+          "bbox": [
+            1361,
+            462,
+            1380,
+            475
+          ],
+          "age": 9
+        },
+        {
+          "id": 107,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.401,
+          "bbox": [
+            777,
+            520,
+            799,
+            532
+          ],
+          "age": 7
+        }
+      ]
+    },
+    {
+      "frame": 156,
+      "timestamp": 5.2,
+      "tracks": [
+        {
+          "id": 104,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.868,
+          "bbox": [
+            1000,
+            604,
+            1061,
+            637
+          ],
+          "age": 11
+        },
+        {
+          "id": 106,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.454,
+          "bbox": [
+            1361,
+            463,
+            1380,
+            475
+          ],
+          "age": 10
+        },
+        {
+          "id": 107,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.521,
+          "bbox": [
+            774,
+            520,
+            796,
+            533
+          ],
+          "age": 8
+        }
+      ]
+    },
+    {
+      "frame": 157,
+      "timestamp": 5.233333333333333,
+      "tracks": [
+        {
+          "id": 104,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.868,
+          "bbox": [
+            1001,
+            602,
+            1062,
+            636
+          ],
+          "age": 12
+        }
+      ]
+    },
+    {
+      "frame": 158,
+      "timestamp": 5.266666666666667,
+      "tracks": [
+        {
+          "id": 104,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.869,
+          "bbox": [
+            1002,
+            601,
+            1061,
+            634
+          ],
+          "age": 13
+        },
+        {
+          "id": 107,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.551,
+          "bbox": [
+            765,
+            520,
+            786,
+            532
+          ],
+          "age": 9
+        }
+      ]
+    },
+    {
+      "frame": 159,
+      "timestamp": 5.3,
+      "tracks": [
+        {
+          "id": 104,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.875,
+          "bbox": [
+            1004,
+            600,
+            1064,
+            633
+          ],
+          "age": 14
+        },
+        {
+          "id": 107,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.528,
+          "bbox": [
+            762,
+            520,
+            783,
+            531
+          ],
+          "age": 10
+        }
+      ]
+    },
+    {
+      "frame": 160,
+      "timestamp": 5.333333333333333,
+      "tracks": [
+        {
+          "id": 104,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.871,
+          "bbox": [
+            1007,
+            599,
+            1066,
+            631
+          ],
+          "age": 15
+        },
+        {
+          "id": 107,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.552,
+          "bbox": [
+            759,
+            520,
+            780,
+            532
+          ],
+          "age": 11
+        }
+      ]
+    },
+    {
+      "frame": 161,
+      "timestamp": 5.366666666666666,
+      "tracks": [
+        {
+          "id": 104,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.891,
+          "bbox": [
+            1017,
+            605,
+            1086,
+            643
+          ],
+          "age": 16
+        }
+      ]
+    },
+    {
+      "frame": 162,
+      "timestamp": 5.4,
+      "tracks": []
+    },
+    {
+      "frame": 163,
+      "timestamp": 5.433333333333334,
+      "tracks": []
+    },
+    {
+      "frame": 164,
+      "timestamp": 5.466666666666667,
+      "tracks": [
+        {
+          "id": 112,
+          "text": "85TSV030",
+          "ocr_confidence": 0.998,
+          "detection_confidence": 0.905,
+          "bbox": [
+            1072,
+            647,
+            1186,
+            707
+          ],
+          "age": 0
+        },
+        {
+          "id": 113,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.751,
+          "bbox": [
+            704,
+            515,
+            727,
+            529
+          ],
+          "age": 0
+        }
+      ]
+    },
+    {
+      "frame": 165,
+      "timestamp": 5.5,
+      "tracks": [
+        {
+          "id": 112,
+          "text": "85TSV030",
+          "ocr_confidence": 0.998,
+          "detection_confidence": 0.911,
+          "bbox": [
+            1075,
+            643,
+            1189,
+            704
+          ],
+          "age": 1
+        },
+        {
+          "id": 113,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.746,
+          "bbox": [
+            701,
+            515,
+            723,
+            528
+          ],
+          "age": 1
+        }
+      ]
+    },
+    {
+      "frame": 166,
+      "timestamp": 5.533333333333333,
+      "tracks": [
+        {
+          "id": 112,
+          "text": "85TSV030",
+          "ocr_confidence": 0.998,
+          "detection_confidence": 0.913,
+          "bbox": [
+            1080,
+            638,
+            1194,
+            699
+          ],
+          "age": 2
+        },
+        {
+          "id": 113,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.777,
+          "bbox": [
+            698,
+            513,
+            720,
+            526
+          ],
+          "age": 2
+        }
+      ]
+    },
+    {
+      "frame": 167,
+      "timestamp": 5.566666666666666,
+      "tracks": [
+        {
+          "id": 112,
+          "text": "85TSV030",
+          "ocr_confidence": 0.998,
+          "detection_confidence": 0.902,
+          "bbox": [
+            1086,
+            633,
+            1197,
+            692
+          ],
+          "age": 3
+        },
+        {
+          "id": 113,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.808,
+          "bbox": [
+            694,
+            512,
+            716,
+            525
+          ],
+          "age": 3
+        }
+      ]
+    },
+    {
+      "frame": 168,
+      "timestamp": 5.6,
+      "tracks": []
+    },
+    {
+      "frame": 169,
+      "timestamp": 5.633333333333334,
+      "tracks": []
+    },
+    {
+      "frame": 170,
+      "timestamp": 5.666666666666667,
+      "tracks": []
+    },
+    {
+      "frame": 171,
+      "timestamp": 5.7,
+      "tracks": [
+        {
+          "id": 119,
+          "text": "85TSV030",
+          "ocr_confidence": 0.976,
+          "detection_confidence": 0.867,
+          "bbox": [
+            255,
+            616,
+            331,
+            675
+          ],
+          "age": 0
+        },
+        {
+          "id": 120,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.616,
+          "bbox": [
+            1290,
+            437,
+            1307,
+            448
+          ],
+          "age": 0
+        }
+      ]
+    },
+    {
+      "frame": 172,
+      "timestamp": 5.733333333333333,
+      "tracks": [
+        {
+          "id": 119,
+          "text": "85TSV030",
+          "ocr_confidence": 0.976,
+          "detection_confidence": 0.873,
+          "bbox": [
+            278,
+            614,
+            352,
+            671
+          ],
+          "age": 1
+        },
+        {
+          "id": 120,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.676,
+          "bbox": [
+            1296,
+            436,
+            1315,
+            448
+          ],
+          "age": 1
+        }
+      ]
+    },
+    {
+      "frame": 173,
+      "timestamp": 5.766666666666667,
+      "tracks": [
+        {
+          "id": 119,
+          "text": "85TSV030",
+          "ocr_confidence": 0.976,
+          "detection_confidence": 0.874,
+          "bbox": [
+            300,
+            612,
+            373,
+            668
+          ],
+          "age": 2
+        },
+        {
+          "id": 120,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.661,
+          "bbox": [
+            1301,
+            436,
+            1320,
+            447
+          ],
+          "age": 2
+        }
+      ]
+    },
+    {
+      "frame": 174,
+      "timestamp": 5.8,
+      "tracks": [
+        {
+          "id": 119,
+          "text": "85TSV030",
+          "ocr_confidence": 0.976,
+          "detection_confidence": 0.871,
+          "bbox": [
+            317,
+            610,
+            388,
+            665
+          ],
+          "age": 3
+        },
+        {
+          "id": 120,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.663,
+          "bbox": [
+            1303,
+            436,
+            1321,
+            447
+          ],
+          "age": 3
+        }
+      ]
+    },
+    {
+      "frame": 175,
+      "timestamp": 5.833333333333333,
+      "tracks": [
+        {
+          "id": 119,
+          "text": "85TSV030",
+          "ocr_confidence": 0.976,
+          "detection_confidence": 0.896,
+          "bbox": [
+            332,
+            608,
+            401,
+            661
+          ],
+          "age": 4
+        },
+        {
+          "id": 120,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.695,
+          "bbox": [
+            1304,
+            436,
+            1322,
+            447
+          ],
+          "age": 4
+        }
+      ]
+    },
+    {
+      "frame": 176,
+      "timestamp": 5.866666666666666,
+      "tracks": [
+        {
+          "id": 119,
+          "text": "85TSV030",
+          "ocr_confidence": 0.976,
+          "detection_confidence": 0.866,
+          "bbox": [
+            348,
+            605,
+            416,
+            658
+          ],
+          "age": 5
+        },
+        {
+          "id": 120,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.692,
+          "bbox": [
+            1304,
+            436,
+            1322,
+            447
+          ],
+          "age": 5
+        }
+      ]
+    },
+    {
+      "frame": 177,
+      "timestamp": 5.9,
+      "tracks": [
+        {
+          "id": 119,
+          "text": "85TSV030",
+          "ocr_confidence": 0.976,
+          "detection_confidence": 0.886,
+          "bbox": [
+            361,
+            603,
+            429,
+            655
+          ],
+          "age": 6
+        },
+        {
+          "id": 120,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.7,
+          "bbox": [
+            1304,
+            436,
+            1323,
+            447
+          ],
+          "age": 6
+        }
+      ]
+    },
+    {
+      "frame": 178,
+      "timestamp": 5.933333333333334,
+      "tracks": [
+        {
+          "id": 119,
+          "text": "85TSV030",
+          "ocr_confidence": 0.976,
+          "detection_confidence": 0.885,
+          "bbox": [
+            375,
+            602,
+            441,
+            652
+          ],
+          "age": 7
+        },
+        {
+          "id": 120,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.681,
+          "bbox": [
+            1305,
+            437,
+            1323,
+            447
+          ],
+          "age": 7
+        }
+      ]
+    },
+    {
+      "frame": 179,
+      "timestamp": 5.966666666666667,
+      "tracks": [
+        {
+          "id": 119,
+          "text": "85TSV030",
+          "ocr_confidence": 0.976,
+          "detection_confidence": 0.905,
+          "bbox": [
+            386,
+            600,
+            451,
+            650
+          ],
+          "age": 8
+        },
+        {
+          "id": 120,
+          "text": null,
+          "ocr_confidence": 0.0,
+          "detection_confidence": 0.647,
+          "bbox": [
+            1305,
+            437,
+            1323,
+            447
+          ],
+          "age": 8
+        }
+      ]
+    }
+  ]
+}

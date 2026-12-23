@@ -1,0 +1,44 @@
+[
+  {
+    "track_id": 1,
+    "text": "85TSV030",
+    "confidence": 0.9993955492973328,
+    "first_frame": 0,
+    "best_frame": 0
+  },
+  {
+    "track_id": 5,
+    "text": "85TSV030",
+    "confidence": 0.9992170333862305,
+    "first_frame": 6,
+    "best_frame": 6
+  },
+  {
+    "track_id": 92,
+    "text": "85TSV030",
+    "confidence": 0.9944218397140503,
+    "first_frame": 108,
+    "best_frame": 108
+  },
+  {
+    "track_id": 98,
+    "text": "85TSV030",
+    "confidence": 0.9892427921295166,
+    "first_frame": 116,
+    "best_frame": 116
+  },
+  {
+    "track_id": 112,
+    "text": "85TSV030",
+    "confidence": 0.9976696968078613,
+    "first_frame": 164,
+    "best_frame": 164
+  },
+  {
+    "track_id": 119,
+    "text": "85TSV030",
+    "confidence": 0.9757996797561646,
+    "first_frame": 171,
+    "best_frame": 171
+  }
+]

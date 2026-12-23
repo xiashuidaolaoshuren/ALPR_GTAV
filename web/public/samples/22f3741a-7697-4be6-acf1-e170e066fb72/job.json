@@ -1,0 +1,67 @@
+{
+  "id": "22f3741a-7697-4be6-acf1-e170e066fb72",
+  "status": "done",
+  "phase": null,
+  "progress": {
+    "frame": 180,
+    "total": 180,
+    "fps": 3.3669558605534533,
+    "phase": "processing"
+  },
+  "settings": {},
+  "source_filename": "rainy-night.mp4",
+  "video_info": {
+    "fps": 30.0,
+    "width": 1920,
+    "height": 1080,
+    "total_frames": 180,
+    "output": "annotated.mp4"
+  },
+  "warnings": [],
+  "error": null,
+  "summary": [
+    {
+      "track_id": 1,
+      "text": "85TSV030",
+      "confidence": 0.9993955492973328,
+      "first_frame": 0,
+      "best_frame": 0
+    },
+    {
+      "track_id": 5,
+      "text": "85TSV030",
+      "confidence": 0.9992170333862305,
+      "first_frame": 6,
+      "best_frame": 6
+    },
+    {
+      "track_id": 92,
+      "text": "85TSV030",
+      "confidence": 0.9944218397140503,
+      "first_frame": 108,
+      "best_frame": 108
+    },
+    {
+      "track_id": 98,
+      "text": "85TSV030",
+      "confidence": 0.9892427921295166,
+      "first_frame": 116,
+      "best_frame": 116
+    },
+    {
+      "track_id": 112,
+      "text": "85TSV030",
+      "confidence": 0.9976696968078613,
+      "first_frame": 164,
+      "best_frame": 164
+    },
+    {
+      "track_id": 119,
+      "text": "85TSV030",
+      "confidence": 0.9757996797561646,
+      "first_frame": 171,
+      "best_frame": 171
+    }
+  ],
+  "created_at": "2026-12-23T04:22:34.575700+00:00"
+}
