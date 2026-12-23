@@ -747,15 +747,17 @@ cd ..
 - The CSV and JSON downloads still work
 
 **Diagnosis:**
-- `ffmpeg_available` is `false` in `http://127.0.0.1:8000/api/health`. Without FFmpeg the server writes `mp4v`, which many browsers cannot play.
+- The job shows the warning "Video may not play in browsers; download it to view." That means no usable H.264 encoder was found: FFmpeg conversion failed or was unavailable, and the direct OpenCV codecs `avc1`, `H264` and `X264` all failed, so the server wrote `mp4v`. Without FFmpeg this is uncommon; direct H.264 output plays in browsers, just at a larger file size.
+- `ffmpeg_available` in `http://127.0.0.1:8000/api/health` shows whether FFmpeg can be run at all.
 
 **Solution:**
 
-1. Install FFmpeg and put it on `PATH`, or install the `imageio-ffmpeg` package.
+1. Install FFmpeg and put it on `PATH`, or install the `imageio-ffmpeg` package. This gives the small libx264 output and avoids the warning.
 2. Restart the server, check that `ffmpeg_available` is `true`, and run the job again.
+3. If the warning persists with FFmpeg installed, open the server log for the conversion error and check that the FFmpeg build includes libx264.
 
 **Prevention:**
-- Check `ffmpeg_available` after setting up a new machine.
+- Check for the browser warning on the job page after processing; the CSV and JSON downloads work either way.
 
 ---
 

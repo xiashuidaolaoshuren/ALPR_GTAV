@@ -4,7 +4,11 @@ import cv2
 import pytest
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
+from typing import Any, Callable, Optional
 
 from scripts.build_demo_samples import (
     MAX_SAMPLE_BYTES,
@@ -25,7 +29,7 @@ from scripts.build_demo_samples import (
 )
 from server.encode import BROWSER_WARNING
 from server.jobs.manager import JobManager
-from server.jobs.store import JobStore
+from server.jobs.store import Job, JobStore
 from server.routes.jobs import public_job
 from tests.server.helpers import wait_until
 from tests.server.test_jobs_api import ApiEncoder, ApiHost, ApiPipeline, ApiReader, track
@@ -34,25 +38,25 @@ from tests.server.test_jobs_api import ApiEncoder, ApiHost, ApiPipeline, ApiRead
 class FakeCapture:
     """An OpenCV capture stand-in exposing frame rate and frame count."""
 
-    def __init__(self, fps, frames, opened=True):
+    def __init__(self, fps: float, frames: float, opened: bool = True) -> None:
         self.values = {cv2.CAP_PROP_FPS: fps, cv2.CAP_PROP_FRAME_COUNT: frames}
         self.opened = opened
         self.released = 0
 
-    def get(self, prop):
+    def get(self, prop: int) -> float:
         return self.values[prop]
 
-    def isOpened(self):
+    def isOpened(self) -> bool:
         return self.opened
 
-    def release(self):
+    def release(self) -> None:
         self.released += 1
 
 
-def capture_factory(fps, frames, opened=True):
+def capture_factory(fps: float, frames: float, opened: bool = True) -> Callable[[str], Any]:
     created = []
 
-    def make(path):
+    def make(path: str) -> FakeCapture:
         capture = FakeCapture(fps, frames, opened)
         created.append(capture)
         return capture
@@ -60,7 +64,23 @@ def capture_factory(fps, frames, opened=True):
     return make, created
 
 
-def test_clip_duration_accepts_exactly_fifteen_seconds():
+def test_script_runs_directly_without_pythonpath() -> None:
+    """Running the generator by path finds the server package without PYTHONPATH."""
+    script = Path(__file__).resolve().parents[2] / "scripts" / "build_demo_samples.py"
+    env = {key: value for key, value in os.environ.items() if key.upper() != "PYTHONPATH"}
+    result = subprocess.run(
+        [sys.executable, "-B", str(script), "--help"],
+        cwd=str(script.parents[1]),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "--day" in result.stdout
+
+
+def test_clip_duration_accepts_exactly_fifteen_seconds() -> None:
     """A clip of exactly the 15 s limit is accepted and its capture released."""
     make, created = capture_factory(30, 450)
     info = probe_clip("clip.mp4", capture_factory=make)
@@ -69,7 +89,7 @@ def test_clip_duration_accepts_exactly_fifteen_seconds():
     assert created[0].released == 1
 
 
-def test_clip_duration_rejects_one_frame_beyond_limit():
+def test_clip_duration_rejects_one_frame_beyond_limit() -> None:
     """One frame past 15 s is rejected and the capture is still released."""
     make, created = capture_factory(30, 451)
     with pytest.raises(SampleError, match="15"):
@@ -90,7 +110,7 @@ def test_clip_duration_rejects_one_frame_beyond_limit():
         (30, float("inf")),
     ],
 )
-def test_clip_duration_rejects_zero_or_nonfinite_timing(fps, frames):
+def test_clip_duration_rejects_zero_or_nonfinite_timing(fps: float, frames: float) -> None:
     """Invalid frame rate or frame count is rejected and the capture released."""
     make, created = capture_factory(fps, frames)
     with pytest.raises(SampleError):
@@ -98,7 +118,7 @@ def test_clip_duration_rejects_zero_or_nonfinite_timing(fps, frames):
     assert created[0].released == 1
 
 
-def test_clip_duration_rejects_unopenable_clip():
+def test_clip_duration_rejects_unopenable_clip() -> None:
     """A clip OpenCV cannot open fails before inference and is released."""
     make, created = capture_factory(30, 450, opened=False)
     with pytest.raises(SampleError, match="Could not open"):
@@ -106,7 +126,9 @@ def test_clip_duration_rejects_unopenable_clip():
     assert created[0].released == 1
 
 
-def manager_fixture(tmp_path, runs):
+def manager_fixture(
+    tmp_path: Path, runs: list[list[dict[int, Any]]]
+) -> tuple[JobManager, JobStore, Path]:
     """Start a real manager with scripted models and persisted jobs."""
     store = JobStore(tmp_path / "jobs")
     source = tmp_path / "source.mp4"
@@ -121,18 +143,20 @@ def manager_fixture(tmp_path, runs):
     return manager, store, source
 
 
-def recognized_runs(text="12ABC345", confidence=0.9123456789):
+def recognized_runs(
+    text: str = "12ABC345", confidence: float = 0.9123456789
+) -> list[list[dict[int, Any]]]:
     """One scripted run whose single track is recognized on both frames."""
     return [[{1: track(1, text, confidence)}, {1: track(1, text, confidence)}]]
 
 
-def wait_done(manager, job_id):
+def wait_done(manager: JobManager, job_id: str) -> Job:
     """Wait for a scripted job to reach a terminal state and return it."""
     wait_until(lambda: manager.get(job_id).status in {"done", "failed", "cancelled"})
     return manager.get(job_id)
 
 
-def test_package_sample_matches_live_snapshot(tmp_path):
+def test_package_sample_matches_live_snapshot(tmp_path: Path) -> None:
     """The packaged detail equals the live public snapshot with raw summary values."""
     manager, store, source = manager_fixture(tmp_path, recognized_runs())
     try:
@@ -162,7 +186,7 @@ def test_package_sample_matches_live_snapshot(tmp_path):
         assert (target / name).read_bytes() == (store.root / job.id / name).read_bytes()
 
 
-def test_package_sample_accepts_empty_summary(tmp_path):
+def test_package_sample_accepts_empty_summary(tmp_path: Path) -> None:
     """A completed job with zero recognized tracks packages an explicit empty summary."""
     manager, store, source = manager_fixture(tmp_path, [{}])
     try:
@@ -178,7 +202,7 @@ def test_package_sample_accepts_empty_summary(tmp_path):
     assert json.loads((target / "job.json").read_text(encoding="utf-8"))["summary"] == []
 
 
-def test_package_sample_rejects_incomplete_results(tmp_path):
+def test_package_sample_rejects_incomplete_results(tmp_path: Path) -> None:
     """Missing persisted artifacts reject packaging instead of copying partial output."""
     manager, store, source = manager_fixture(tmp_path, recognized_runs())
     try:
@@ -196,7 +220,7 @@ def test_package_sample_rejects_incomplete_results(tmp_path):
     assert not target.exists() or not any(target.iterdir())
 
 
-def test_public_snapshot_requires_persisted_summary(tmp_path):
+def test_public_snapshot_requires_persisted_summary(tmp_path: Path) -> None:
     """A done job without its persisted summary is not a completed public snapshot."""
     manager, store, source = manager_fixture(tmp_path, recognized_runs())
     try:
@@ -209,7 +233,7 @@ def test_public_snapshot_requires_persisted_summary(tmp_path):
         manager.close()
 
 
-def test_build_index_orders_day_then_night_without_mutating_details(tmp_path):
+def test_build_index_orders_day_then_night_without_mutating_details(tmp_path: Path) -> None:
     """The index is day-then-night public metadata, not history order or embedded rows."""
     runs = recognized_runs("12ABC345", 0.91) + recognized_runs("98XYZ765", 0.84)
     manager, store, source = manager_fixture(tmp_path, runs)
@@ -240,7 +264,7 @@ def test_build_index_orders_day_then_night_without_mutating_details(tmp_path):
     assert json.loads(first) == index
 
 
-def write_sample_files(folder, sizes):
+def write_sample_files(folder: Path, sizes: dict[str, int]) -> None:
     """Create sparse sample files with the given sizes."""
     folder.mkdir(parents=True, exist_ok=True)
     for name, size in sizes.items():
@@ -248,7 +272,7 @@ def write_sample_files(folder, sizes):
             handle.truncate(size)
 
 
-def test_sample_byte_cap_accepts_exactly_ten_megabytes(tmp_path):
+def test_sample_byte_cap_accepts_exactly_ten_megabytes(tmp_path: Path) -> None:
     """A sample folder totaling exactly 10,000,000 bytes passes the cap."""
     folder = tmp_path / "day"
     write_sample_files(
@@ -265,7 +289,7 @@ def test_sample_byte_cap_accepts_exactly_ten_megabytes(tmp_path):
     assert enforce_sample_byte_cap(folder, "day") == MAX_SAMPLE_BYTES
 
 
-def test_sample_byte_cap_rejects_one_byte_over_with_small_video(tmp_path):
+def test_sample_byte_cap_rejects_one_byte_over_with_small_video(tmp_path: Path) -> None:
     """One byte over 10 MB fails even when the video itself is small."""
     folder = tmp_path / "day"
     write_sample_files(
@@ -283,7 +307,7 @@ def test_sample_byte_cap_rejects_one_byte_over_with_small_video(tmp_path):
         enforce_sample_byte_cap(folder, "day")
 
 
-def test_sample_byte_cap_is_per_sample_and_excludes_root_index(tmp_path):
+def test_sample_byte_cap_is_per_sample_and_excludes_root_index(tmp_path: Path) -> None:
     """Each sample is measured alone; a large shared root index is not counted."""
     for key in ("day", "night"):
         write_sample_files(
@@ -302,7 +326,7 @@ def test_sample_byte_cap_is_per_sample_and_excludes_root_index(tmp_path):
     assert enforce_sample_byte_cap(tmp_path / "night", "night") == 9_000_500
 
 
-def sample_video_snapshot(**overrides):
+def sample_video_snapshot(**overrides: Any) -> dict[str, Any]:
     """Return a public job detail shaped for video guard tests."""
     snapshot = {
         "id": "sample-id",
@@ -327,14 +351,14 @@ def sample_video_snapshot(**overrides):
     return snapshot
 
 
-def test_validate_sample_video_checks_processed_frames_and_returns_path(tmp_path):
+def test_validate_sample_video_checks_processed_frames_and_returns_path(tmp_path: Path) -> None:
     """A valid MP4 is checked with the processed frame count and its duration."""
     job_dir = tmp_path / "job"
     job_dir.mkdir()
     (job_dir / "annotated.mp4").write_bytes(b"video")
     seen = []
 
-    def valid(path, frames):
+    def valid(path: Path, frames: int) -> bool:
         seen.append((Path(path).name, frames))
         return True
 
@@ -349,7 +373,7 @@ def test_validate_sample_video_checks_processed_frames_and_returns_path(tmp_path
     assert seen == [("annotated.mp4", 2)]
 
 
-def video_info_with(output):
+def video_info_with(output: Optional[str]) -> dict[str, Any]:
     """Return video info matching sample_video_snapshot with a chosen output name."""
     return {
         "fps": 10,
@@ -369,7 +393,9 @@ def video_info_with(output):
         ({"progress": None}, "processed frame"),
     ],
 )
-def test_validate_sample_video_rejects_ineligible_output(tmp_path, overrides, match):
+def test_validate_sample_video_rejects_ineligible_output(
+    tmp_path: Path, overrides: dict[str, Any], match: str
+) -> None:
     """Non-MP4, missing, fallback-warned or untracked video does not qualify."""
     job_dir = tmp_path / "job"
     job_dir.mkdir()
@@ -385,7 +411,7 @@ def test_validate_sample_video_rejects_ineligible_output(tmp_path, overrides, ma
         )
 
 
-def test_validate_sample_video_rejects_missing_or_corrupt_video(tmp_path):
+def test_validate_sample_video_rejects_missing_or_corrupt_video(tmp_path: Path) -> None:
     """An absent or undecodable annotated MP4 fails the sample."""
     job_dir = tmp_path / "job"
     job_dir.mkdir()
@@ -407,7 +433,7 @@ def test_validate_sample_video_rejects_missing_or_corrupt_video(tmp_path):
         )
 
 
-def test_validate_sample_video_rejects_overlong_final_media(tmp_path):
+def test_validate_sample_video_rejects_overlong_final_media(tmp_path: Path) -> None:
     """The annotated output must also fit the 15 s sample limit."""
     job_dir = tmp_path / "job"
     job_dir.mkdir()
@@ -422,7 +448,7 @@ def test_validate_sample_video_rejects_overlong_final_media(tmp_path):
         )
 
 
-def playback_report(**overrides):
+def playback_report(**overrides: Any) -> dict[str, Any]:
     """Return a successful browser probe report with optional overrides."""
     report = {
         "ok": True,
@@ -438,7 +464,7 @@ def playback_report(**overrides):
     return report
 
 
-def stub_browser_and_video(tmp_path):
+def stub_browser_and_video(tmp_path: Path) -> tuple[Path, Path]:
     """Create placeholder video and browser files for injected probe tests."""
     video = tmp_path / "annotated.mp4"
     video.write_bytes(b"video")
@@ -447,12 +473,12 @@ def stub_browser_and_video(tmp_path):
     return video, browser
 
 
-def test_verify_browser_playback_accepts_valid_report(tmp_path):
+def test_verify_browser_playback_accepts_valid_report(tmp_path: Path) -> None:
     """A complete playback/seek/end report passes and returns its timings."""
     video, browser = stub_browser_and_video(tmp_path)
     calls = []
 
-    def fake_probe(video_path, browser_path, *, timeout):
+    def fake_probe(video_path: Path, browser_path: Path, *, timeout: float) -> dict[str, Any]:
         calls.append((video_path, browser_path, timeout))
         return playback_report()
 
@@ -468,11 +494,24 @@ def test_verify_browser_playback_accepts_valid_report(tmp_path):
     assert calls == [(video, browser, 12.5)]
 
 
-def test_verify_browser_playback_requires_available_browser(tmp_path):
+def test_verify_browser_playback_accepts_playback_beyond_sample_limit(tmp_path: Path) -> None:
+    """The playback check reports timings; the 15 s sample cap is not its concern."""
+    video, browser = stub_browser_and_video(tmp_path)
+
+    def long_probe(video_path: Path, browser_path: Path, *, timeout: float) -> dict[str, Any]:
+        return playback_report(duration=16.0, seek_target=8.0, seeked_to=8.0)
+
+    result = verify_browser_playback(
+        video, browser=browser, which=lambda _: None, probe=long_probe
+    )
+    assert result.duration == 16.0
+
+
+def test_verify_browser_playback_requires_available_browser(tmp_path: Path) -> None:
     """No local Chrome/Edge or a wrong explicit path fails before probing."""
     video, browser = stub_browser_and_video(tmp_path)
 
-    def never_called(*args, **kwargs):
+    def never_called(*args: Any, **kwargs: Any) -> None:
         pytest.fail("probe must not run without a browser")
 
     with pytest.raises(SampleError, match="browser"):
@@ -491,11 +530,11 @@ def test_verify_browser_playback_requires_available_browser(tmp_path):
         )
 
 
-def test_verify_browser_playback_rejects_failed_playback(tmp_path):
+def test_verify_browser_playback_rejects_failed_playback(tmp_path: Path) -> None:
     """The browser reporting a media error rejects the sample."""
     video, browser = stub_browser_and_video(tmp_path)
 
-    def failed_probe(video_path, browser_path, *, timeout):
+    def failed_probe(video_path: Path, browser_path: Path, *, timeout: float) -> dict[str, Any]:
         return {"ok": False, "error": "media error 4: unsupported codec"}
 
     with pytest.raises(SampleError, match="unsupported codec"):
@@ -510,7 +549,6 @@ def test_verify_browser_playback_rejects_failed_playback(tmp_path):
         ({"duration": float("nan")}, "invalid duration"),
         ({"duration": float("inf")}, "invalid duration"),
         ({"duration": 0}, "invalid duration"),
-        ({"duration": 16.0, "seek_target": 8.0, "seeked_to": 8.0}, "15"),
         ({"advanced": False}, "start playing"),
         ({"seeked": False}, "seek"),
         ({"seeked_to": 1.0}, "seek"),
@@ -518,11 +556,13 @@ def test_verify_browser_playback_rejects_failed_playback(tmp_path):
         ({"ok": False, "error": None}, "failed browser playback"),
     ],
 )
-def test_verify_browser_playback_rejects_invalid_report(tmp_path, overrides, match):
+def test_verify_browser_playback_rejects_invalid_report(
+    tmp_path: Path, overrides: dict[str, Any], match: str
+) -> None:
     """Incomplete, non-finite, overlong or failed probe results are rejected."""
     video, browser = stub_browser_and_video(tmp_path)
 
-    def bad_probe(video_path, browser_path, *, timeout):
+    def bad_probe(video_path: Path, browser_path: Path, *, timeout: float) -> dict[str, Any]:
         return playback_report(**overrides)
 
     with pytest.raises(SampleError, match=match):
@@ -531,7 +571,7 @@ def test_verify_browser_playback_rejects_invalid_report(tmp_path, overrides, mat
         )
 
 
-def test_verify_browser_playback_rejects_missing_report(tmp_path):
+def test_verify_browser_playback_rejects_missing_report(tmp_path: Path) -> None:
     """A probe that returns nothing has not demonstrated playback."""
     video, browser = stub_browser_and_video(tmp_path)
     with pytest.raises(SampleError, match="no report"):
@@ -543,14 +583,14 @@ def test_verify_browser_playback_rejects_missing_report(tmp_path):
         )
 
 
-def test_verify_browser_playback_reports_timeout_and_early_exit(tmp_path):
+def test_verify_browser_playback_reports_timeout_and_early_exit(tmp_path: Path) -> None:
     """Probe timeouts and early browser exits surface as sample errors."""
     video, browser = stub_browser_and_video(tmp_path)
 
-    def timed_out(video_path, browser_path, *, timeout):
+    def timed_out(video_path: Path, browser_path: Path, *, timeout: float) -> dict[str, Any]:
         raise BrowserTimeout("wait timed out")
 
-    def exited(video_path, browser_path, *, timeout):
+    def exited(video_path: Path, browser_path: Path, *, timeout: float) -> dict[str, Any]:
         raise BrowserProbeError("Browser exited before playback could be verified.")
 
     with pytest.raises(SampleError, match="timed out"):
@@ -563,7 +603,7 @@ def test_verify_browser_playback_reports_timeout_and_early_exit(tmp_path):
         )
 
 
-def test_main_builds_two_samples_through_scripted_jobs(tmp_path):
+def test_main_builds_two_samples_through_scripted_jobs(tmp_path: Path) -> None:
     """The CLI runs two isolated jobs, preserves originals and promotes one bundle."""
     day = tmp_path / "source-day.mp4"
     night = tmp_path / "source-night.mp4"
@@ -576,26 +616,28 @@ def test_main_builds_two_samples_through_scripted_jobs(tmp_path):
     events = []
     captures = []
 
-    def host_loader(device):
+    def host_loader(device: str) -> Any:
         events.append(("host", device))
         return host
 
-    def capture(path):
+    def capture(path: Path) -> FakeCapture:
         events.append(("capture", Path(path).name))
         capture_obj = FakeCapture(30, 450)
         captures.append(capture_obj)
         return capture_obj
 
-    def reader_factory(path):
+    def reader_factory(path: Path) -> ApiReader:
         events.append(("reader", Path(path).name))
         return ApiReader(2)
 
-    def encoder_factory(path, fps, width, height):
+    def encoder_factory(path: Path, fps: float, width: int, height: int) -> ApiEncoder:
         return ApiEncoder(path)
 
     playback_calls = []
 
-    def playback_check(video_path, *, browser=None, timeout=60.0):
+    def playback_check(
+        video_path: Path, *, browser: Optional[str] = None, timeout: float = 60.0
+    ) -> PlaybackReport:
         playback_calls.append(Path(video_path).name)
         return PlaybackReport(duration=15.0, seek_target=7.5, seeked_to=7.5)
 
@@ -658,7 +700,9 @@ def test_main_builds_two_samples_through_scripted_jobs(tmp_path):
     assert all(capture_obj.released == 1 for capture_obj in captures)
 
 
-def test_main_preflight_rejects_long_clip_before_loading_models(tmp_path, capsys):
+def test_main_preflight_rejects_long_clip_before_loading_models(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """An overlong input fails preflight with a nonzero exit and no model load."""
     day = tmp_path / "day.mp4"
     night = tmp_path / "night.mp4"
@@ -667,11 +711,11 @@ def test_main_preflight_rejects_long_clip_before_loading_models(tmp_path, capsys
     dest = tmp_path / "samples"
     host_calls = []
 
-    def host_loader(device):
+    def host_loader(device: str) -> Any:
         host_calls.append(device)
         raise AssertionError("model loading must not start after a failed preflight")
 
-    def capture(path):
+    def capture(path: Path) -> FakeCapture:
         return FakeCapture(30, 451 if "night" in str(path) else 450)
 
     status = main(
@@ -688,7 +732,9 @@ def test_main_preflight_rejects_long_clip_before_loading_models(tmp_path, capsys
     assert "night" in error and "15" in error
 
 
-def cli_inputs_and_host(tmp_path):
+def cli_inputs_and_host(
+    tmp_path: Path,
+) -> tuple[Path, Path, Path, Callable[[str], Any], list[str], ApiPipeline]:
     """Build two placeholder clips, an output path and a scripted host."""
     day = tmp_path / "source-day.mp4"
     night = tmp_path / "source-night.mp4"
@@ -697,7 +743,7 @@ def cli_inputs_and_host(tmp_path):
     dest = tmp_path / "published" / "samples"
     host_calls = []
 
-    def host_loader(device):
+    def host_loader(device: str) -> Any:
         host_calls.append(device)
         return ApiHost(pipeline)
 
@@ -706,7 +752,7 @@ def cli_inputs_and_host(tmp_path):
     return day, night, dest, host_loader, host_calls, pipeline
 
 
-def cli_args(day, night, dest):
+def cli_args(day: Path, night: Path, dest: Path) -> list[str]:
     """Return standard CLI arguments with explicit paths and CPU device."""
     return [
         "--day",
@@ -720,12 +766,14 @@ def cli_args(day, night, dest):
     ]
 
 
-def test_main_failed_second_job_leaves_no_partial_destination(tmp_path, capsys):
+def test_main_failed_second_job_leaves_no_partial_destination(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """A failed second job reports the sample and discards all staging."""
     day, night, dest, host_loader, host_calls, pipeline = cli_inputs_and_host(tmp_path)
     original_process = pipeline.process_frame
 
-    def explode_on_second(frame):
+    def explode_on_second(frame: Any) -> Any:
         if pipeline.reset_count == 2:
             raise RuntimeError("second detector exploded")
         return original_process(frame)
@@ -750,12 +798,16 @@ def test_main_failed_second_job_leaves_no_partial_destination(tmp_path, capsys):
     assert night.read_bytes() == b"night-original"
 
 
-def test_main_media_check_failure_leaves_no_partial_destination(tmp_path, capsys):
+def test_main_media_check_failure_leaves_no_partial_destination(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """A failed playback check on the second sample names it and publishes nothing."""
     day, night, dest, host_loader, host_calls, pipeline = cli_inputs_and_host(tmp_path)
     calls = []
 
-    def playback_check(video_path, *, browser=None, timeout=60.0):
+    def playback_check(
+        video_path: Path, *, browser: Optional[str] = None, timeout: float = 60.0
+    ) -> PlaybackReport:
         calls.append(Path(video_path).name)
         if len(calls) == 2:
             raise SampleError("Sample video failed browser playback: bogus codec")
@@ -779,7 +831,31 @@ def test_main_media_check_failure_leaves_no_partial_destination(tmp_path, capsys
     assert list(dest.parent.iterdir()) == []
 
 
-def test_main_preserves_preexisting_destination(tmp_path, capsys):
+def test_main_rejects_browser_duration_beyond_sample_limit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A browser-reported duration past 15 s fails the sample and publishes nothing."""
+    day, night, dest, host_loader, host_calls, pipeline = cli_inputs_and_host(tmp_path)
+    status = main(
+        cli_args(day, night, dest),
+        host_loader=host_loader,
+        reader_factory=lambda path: ApiReader(2),
+        encoder_factory=lambda path, fps, width, height: ApiEncoder(path),
+        capture_factory=lambda path: FakeCapture(30, 450),
+        valid_check=lambda path, frames: True,
+        playback_check=lambda *args, **kwargs: PlaybackReport(16.0, 8.0, 8.0),
+    )
+    error = capsys.readouterr().err
+    assert status != 0
+    assert "day" in error and "15" in error
+    assert host_calls == ["cpu"]
+    assert not dest.exists()
+    assert list(dest.parent.iterdir()) == []
+
+
+def test_main_preserves_preexisting_destination(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """An existing destination is rejected before model loading and left intact."""
     day, night, dest, host_loader, host_calls, pipeline = cli_inputs_and_host(tmp_path)
     dest.mkdir(parents=True)

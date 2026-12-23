@@ -11,7 +11,7 @@ import json
 import subprocess
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import cv2
 import httpx
@@ -21,7 +21,7 @@ SERVER_START_TIMEOUT = 240.0
 JOB_TIMEOUT = 900.0
 TERMINAL_STATUSES = {"done", "failed", "cancelled"}
 
-Event = tuple[str | None, int | None, dict]
+Event = tuple[Optional[str], Optional[int], dict]
 
 
 @dataclass(frozen=True)
@@ -60,7 +60,15 @@ class RunningServer:
 
 
 def log_tail(path: Path, lines: int = 60) -> str:
-    """Return the last lines of a server log, or a note when it is missing."""
+    """Return the last lines of a server log, or a note when it is missing.
+
+    Args:
+        path: Server log file to read.
+        lines: Number of trailing lines to keep.
+
+    Returns:
+        The tail of the log, or ``"(no server log)"``/``"(empty server log)"``.
+    """
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -72,6 +80,13 @@ def wait_for_health(
     server: RunningServer, timeout: float = SERVER_START_TIMEOUT
 ) -> dict[str, Any]:
     """Poll ``/api/health`` until the server is up or the deadline passes.
+
+    Args:
+        server: Running server to probe.
+        timeout: Maximum seconds to wait for a healthy response.
+
+    Returns:
+        The health response body once the server answers 200.
 
     Raises:
         AssertionError: The process exited or never became healthy in time.
@@ -99,7 +114,18 @@ def wait_for_health(
 
 
 def submit_job(client: httpx.Client, clip: Path) -> dict[str, Any]:
-    """Upload one clip as a new job and return the queued job."""
+    """Upload one clip as a new job and return the queued job.
+
+    Args:
+        client: HTTP client bound to a running server.
+        clip: Local video file to upload.
+
+    Returns:
+        The queued job as returned by ``POST /api/jobs``.
+
+    Raises:
+        AssertionError: The server did not accept the upload with HTTP 202.
+    """
     with clip.open("rb") as handle:
         response = client.post(
             "/api/jobs", files={"file": (clip.name, handle, "video/mp4")}
@@ -117,6 +143,16 @@ def wait_for_job(
     timeout: float = JOB_TIMEOUT,
 ) -> dict[str, Any]:
     """Poll one job until ``predicate`` holds.
+
+    Args:
+        client: HTTP client bound to a running server.
+        job_id: Job to poll.
+        predicate: Condition on the job body that ends the poll.
+        what: Description of the awaited state for the failure message.
+        timeout: Maximum seconds to poll.
+
+    Returns:
+        The first job body that satisfies ``predicate``.
 
     Raises:
         AssertionError: The deadline passed; the last seen job is included.
@@ -136,7 +172,18 @@ def wait_for_job(
 
 
 def extract_frame(clip: Path, index: int) -> np.ndarray:
-    """Return the 0-based source frame ``index`` of ``clip`` as BGR pixels."""
+    """Return the 0-based source frame ``index`` of ``clip`` as BGR pixels.
+
+    Args:
+        clip: Video file to decode.
+        index: 0-based frame number to read.
+
+    Returns:
+        The decoded frame as a BGR array.
+
+    Raises:
+        AssertionError: The clip cannot be opened or has no such frame.
+    """
     capture = cv2.VideoCapture(str(clip))
     if not capture.isOpened():
         raise AssertionError(f"Cannot open clip {clip}")
@@ -152,7 +199,17 @@ def extract_frame(clip: Path, index: int) -> np.ndarray:
 
 
 def png_bytes(frame: np.ndarray) -> bytes:
-    """Encode one BGR frame as PNG bytes for the image endpoint."""
+    """Encode one BGR frame as PNG bytes for the image endpoint.
+
+    Args:
+        frame: BGR frame to encode.
+
+    Returns:
+        The encoded PNG bytes.
+
+    Raises:
+        AssertionError: OpenCV could not encode the frame.
+    """
     ok, encoded = cv2.imencode(".png", frame)
     if not ok:
         raise AssertionError("Could not encode the frame as PNG")
@@ -160,7 +217,14 @@ def png_bytes(frame: np.ndarray) -> bytes:
 
 
 def read_sse(response: httpx.Response) -> list[Event]:
-    """Read an SSE body into ``(event, id, data)`` tuples up to the terminal event."""
+    """Read an SSE body into ``(event, id, data)`` tuples up to the terminal event.
+
+    Args:
+        response: Streaming GET response for a job's ``/events`` endpoint.
+
+    Returns:
+        The parsed events in order, including the final ``done`` or ``error``.
+    """
     events: list[Event] = []
     block: dict[str, str] = {}
     for raw_line in response.iter_lines():

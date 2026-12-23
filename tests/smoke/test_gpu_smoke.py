@@ -15,7 +15,7 @@ from dataclasses import dataclass
 import io
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Optional
 
 import cv2
 import httpx
@@ -62,7 +62,7 @@ class IsolationRun:
     jobs_root: Path
 
 
-def _decode_annotated(body: dict[str, Any]) -> np.ndarray | None:
+def _decode_annotated(body: dict[str, Any]) -> Optional[np.ndarray]:
     data = base64.b64decode(body["annotated_png"], validate=True)
     return cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
 
@@ -280,7 +280,7 @@ def test_annotated_video_plays_and_seeks_in_a_browser(
 
 
 def test_restart_recovery_after_hard_kill(
-    server_factory, smoke_inputs: SmokeInputs
+    server_factory: Callable[..., RunningServer], smoke_inputs: SmokeInputs
 ) -> None:
     """A hard kill marks the running job failed and restores the queued one."""
     first = server_factory()

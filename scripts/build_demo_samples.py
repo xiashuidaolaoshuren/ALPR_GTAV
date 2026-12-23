@@ -16,14 +16,19 @@ import time
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Callable, Mapping, Optional, Sequence
 from urllib.parse import urlsplit
 
 import cv2
 
+# Allow running by path (`python scripts/build_demo_samples.py`).
+_PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(_PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_PROJECT_ROOT))
+
 from server.encode import BROWSER_WARNING, video_is_valid
 from server.jobs.manager import JobManager
-from server.jobs.store import JobStore
+from server.jobs.store import Job, JobStore
 from server.routes.jobs import public_job
 
 MAX_SAMPLE_SECONDS = 15.0
@@ -53,13 +58,12 @@ class SampleSpec:
     """One published sample slot and its neutral display filename."""
 
     key: str
-    label: str
     display_name: str
 
 
 SAMPLE_SPECS = (
-    SampleSpec("day", "clear daytime", "clear-day.mp4"),
-    SampleSpec("night", "rainy night", "rainy-night.mp4"),
+    SampleSpec("day", "clear-day.mp4"),
+    SampleSpec("night", "rainy-night.mp4"),
 )
 
 
@@ -196,7 +200,15 @@ def build_index(details: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
 
 
 def render_index(details: Sequence[Mapping[str, Any]]) -> str:
-    """Serialize the public sample index as deterministic JSON text."""
+    """Serialize the public sample index as deterministic JSON text.
+
+    Args:
+        details: Public job detail snapshots in display order (day, then night).
+
+    Returns:
+        Indented JSON text of the list-shaped entries with ``summary`` set to
+        ``None``, ending in a newline.
+    """
     return json.dumps(build_index(details), indent=2, ensure_ascii=False) + "\n"
 
 
@@ -328,10 +340,10 @@ def _browser_candidates() -> tuple[Path, ...]:
 
 
 def locate_browser(
-    explicit: str | Path | None = None,
+    explicit: Optional[str | Path] = None,
     *,
-    which: Callable[[str], str | None] = shutil.which,
-    candidates: Sequence[Path] | None = None,
+    which: Callable[[str], Optional[str]] = shutil.which,
+    candidates: Optional[Sequence[Path]] = None,
 ) -> Path:
     """Locate a local Chrome or Edge executable for the playback probe.
 
@@ -368,7 +380,7 @@ def locate_browser(
     )
 
 
-def _finite_number(value: Any) -> float | None:
+def _finite_number(value: Any) -> Optional[float]:
     """Return a finite float for numeric report values, otherwise None."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
@@ -376,7 +388,7 @@ def _finite_number(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def validate_playback_report(report: Mapping[str, Any] | None) -> PlaybackReport:
+def validate_playback_report(report: Optional[Mapping[str, Any]]) -> PlaybackReport:
     """Validate the browser probe's playback, midpoint seek and end report.
 
     Args:
@@ -386,7 +398,7 @@ def validate_playback_report(report: Mapping[str, Any] | None) -> PlaybackReport
         The verified playback timings.
 
     Raises:
-        SampleError: The report is missing, failed, incomplete or out of limits.
+        SampleError: The report is missing, failed, incomplete or inconsistent.
     """
     if report is None:
         raise SampleError("Sample video browser check returned no report.")
@@ -400,11 +412,6 @@ def validate_playback_report(report: Mapping[str, Any] | None) -> PlaybackReport
     duration = _finite_number(report.get("duration"))
     if duration is None or duration <= 0:
         raise SampleError("Sample video reported an invalid duration in the browser.")
-    if duration > MAX_SAMPLE_SECONDS + 1e-9:
-        raise SampleError(
-            f"Sample video browser duration {duration:.2f} s exceeds the "
-            f"{MAX_SAMPLE_SECONDS:g} s sample limit."
-        )
     if report.get("advanced") is not True:
         raise SampleError("Sample video did not start playing in the browser.")
     seek_target = _finite_number(report.get("seek_target"))
@@ -510,7 +517,7 @@ class _ProbeBoard:
     def __init__(self) -> None:
         self._event = threading.Event()
         self._lock = threading.Lock()
-        self._report: dict[str, Any] | None = None
+        self._report: Optional[dict[str, Any]] = None
 
     def record(self, report: dict[str, Any]) -> None:
         """Store the first report and wake any waiter."""
@@ -524,13 +531,13 @@ class _ProbeBoard:
         return self._event.wait(timeout)
 
     @property
-    def report(self) -> dict[str, Any] | None:
+    def report(self) -> Optional[dict[str, Any]]:
         """Return the received report, if any."""
         with self._lock:
             return self._report
 
 
-def _parse_range(header: str, size: int) -> tuple[int, int] | None:
+def _parse_range(header: str, size: int) -> Optional[tuple[int, int]]:
     """Parse a single HTTP byte range, returning inclusive bounds."""
     if not header.startswith("bytes="):
         return None
@@ -556,14 +563,16 @@ def _parse_range(header: str, size: int) -> tuple[int, int] | None:
     return start, end
 
 
-def _make_probe_handler(video_path: Path, token: str, board: _ProbeBoard):
+def _make_probe_handler(
+    video_path: Path, token: str, board: _ProbeBoard
+) -> type[BaseHTTPRequestHandler]:
     """Build a loopback-only request handler for the probe page and video."""
     page = _PROBE_PAGE.replace("__RUN__", json.dumps(token)).encode("utf-8")
 
     class ProbeHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
-        def log_message(self, format, *args):  # noqa: A002
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             """Silence per-request console logging."""
             return
 
@@ -759,7 +768,7 @@ def run_browser_probe(
     )
     thread.start()
     profile = Path(tempfile.mkdtemp(prefix="alpr-browser-probe-"))
-    process: subprocess.Popen[Any] | None = None
+    process: Optional[subprocess.Popen[Any]] = None
     try:
         port = server.server_address[1]
         url = f"http://127.0.0.1:{port}/?run={token}"
@@ -829,11 +838,11 @@ def run_browser_probe(
 def verify_browser_playback(
     video_path: str | Path,
     *,
-    browser: str | Path | None = None,
+    browser: Optional[str | Path] = None,
     timeout: float = DEFAULT_PROBE_TIMEOUT,
-    probe: Callable[..., Mapping[str, Any] | None] = run_browser_probe,
-    which: Callable[[str], str | None] = shutil.which,
-    candidates: Sequence[Path] | None = None,
+    probe: Callable[..., Optional[Mapping[str, Any]]] = run_browser_probe,
+    which: Callable[[str], Optional[str]] = shutil.which,
+    candidates: Optional[Sequence[Path]] = None,
 ) -> PlaybackReport:
     """Verify real browser playback, midpoint seeking and completion.
 
@@ -876,7 +885,7 @@ def _default_host_loader(device: str) -> Any:
     return ModelHost.load(device)
 
 
-def _wait_for_job(manager: JobManager, job_id: str, *, timeout: float):
+def _wait_for_job(manager: JobManager, job_id: str, *, timeout: float) -> Job:
     """Poll a submitted job until it reaches a terminal status or times out."""
     deadline = time.monotonic() + timeout
     while True:
@@ -888,17 +897,67 @@ def _wait_for_job(manager: JobManager, job_id: str, *, timeout: float):
         time.sleep(0.02)
 
 
+def _build_sample(
+    manager: JobManager,
+    store: JobStore,
+    spec: SampleSpec,
+    source: Path,
+    staging: Path,
+    *,
+    browser: Optional[str | Path],
+    probe_timeout: float,
+    job_timeout: float,
+    valid_check: Callable[[Path, int], bool],
+    capture_factory: CaptureFactory,
+    playback_check: Callable[..., PlaybackReport],
+) -> dict[str, Any]:
+    """Run one clip through the job manager and stage its checked files.
+
+    Returns:
+        The public job detail snapshot.
+
+    Raises:
+        SampleError: The job failed or timed out, or a media, playback or size
+            check rejected the output.
+    """
+    try:
+        job = manager.submit(source, {}, source_filename=spec.display_name)
+    except Exception as exc:
+        raise SampleError(f"could not submit job: {exc}") from exc
+    finished = _wait_for_job(manager, job.id, timeout=job_timeout)
+    if finished.status != "done":
+        reason = finished.error or f"status {finished.status}"
+        raise SampleError(f"job failed: {reason}")
+    snapshot = public_snapshot(manager, job.id)
+    job_dir = store.root / job.id
+    video_path = validate_sample_video(
+        snapshot,
+        job_dir,
+        valid_check=valid_check,
+        capture_factory=capture_factory,
+    )
+    playback = playback_check(video_path, browser=browser, timeout=probe_timeout)
+    if playback.duration > MAX_SAMPLE_SECONDS + 1e-9:
+        raise SampleError(
+            f"browser duration {playback.duration:.2f} s exceeds the "
+            f"{MAX_SAMPLE_SECONDS:g} s sample limit."
+        )
+    package_sample(snapshot, job_dir, staging / job.id)
+    enforce_sample_byte_cap(staging / job.id, spec.key)
+    return snapshot
+
+
 def build_samples(
     day: str | Path,
     night: str | Path,
     *,
     output: str | Path = DEFAULT_OUTPUT,
     device: str = "cuda",
-    browser: str | Path | None = None,
+    browser: Optional[str | Path] = None,
     probe_timeout: float = DEFAULT_PROBE_TIMEOUT,
-    host_loader: Callable[[str], Any] | None = None,
-    reader_factory: Callable[[Path], Any] | None = None,
-    encoder_factory: Callable[[Path, float, int, int], Any] | None = None,
+    host_loader: Optional[Callable[[str], Any]] = None,
+    reader_factory: Optional[Callable[[Path], Any]] = None,
+    encoder_factory: Optional[Callable[[Path, float, int, int], Any]] = None,
     capture_factory: CaptureFactory = cv2.VideoCapture,
     valid_check: Callable[[Path, int], bool] = video_is_valid,
     playback_check: Callable[..., Any] = verify_browser_playback,
@@ -946,7 +1005,7 @@ def build_samples(
         tempfile.mkdtemp(prefix=f".{output.name}.staging-", dir=str(output.parent))
     )
     job_root = tempfile.TemporaryDirectory(prefix="alpr-demo-jobs-")
-    manager: JobManager | None = None
+    manager: Optional[JobManager] = None
     try:
         loader = host_loader or _default_host_loader
         try:
@@ -967,41 +1026,20 @@ def build_samples(
         manager.start()
         snapshots: list[dict[str, Any]] = []
         for spec in SAMPLE_SPECS:
-            source = inputs[spec.key]
             try:
-                job = manager.submit(source, {}, source_filename=spec.display_name)
-            except Exception as exc:
-                raise SampleError(
-                    f"{spec.key} sample: could not submit job: {exc}"
-                ) from exc
-            try:
-                finished = _wait_for_job(manager, job.id, timeout=job_timeout)
-            except SampleError as exc:
-                raise SampleError(f"{spec.key} sample: {exc}") from exc
-            if finished.status != "done":
-                reason = finished.error or f"status {finished.status}"
-                raise SampleError(f"{spec.key} sample: job failed: {reason}")
-            try:
-                snapshot = public_snapshot(manager, job.id)
-            except SampleError as exc:
-                raise SampleError(f"{spec.key} sample: {exc}") from exc
-            job_dir = store.root / job.id
-            try:
-                video_path = validate_sample_video(
-                    snapshot,
-                    job_dir,
+                snapshot = _build_sample(
+                    manager,
+                    store,
+                    spec,
+                    inputs[spec.key],
+                    staging,
+                    browser=browser,
+                    probe_timeout=probe_timeout,
+                    job_timeout=job_timeout,
                     valid_check=valid_check,
                     capture_factory=capture_factory,
+                    playback_check=playback_check,
                 )
-            except SampleError as exc:
-                raise SampleError(f"{spec.key} sample: {exc}") from exc
-            try:
-                playback_check(video_path, browser=browser, timeout=probe_timeout)
-            except SampleError as exc:
-                raise SampleError(f"{spec.key} sample: {exc}") from exc
-            try:
-                package_sample(snapshot, job_dir, staging / job.id)
-                enforce_sample_byte_cap(staging / job.id, spec.key)
             except SampleError as exc:
                 raise SampleError(f"{spec.key} sample: {exc}") from exc
             snapshots.append(snapshot)
@@ -1059,7 +1097,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None, **dependencies: Any) -> int:
+def main(argv: Optional[Sequence[str]] = None, **dependencies: Any) -> int:
     """Run the sample generator CLI and return its process exit code.
 
     Args:

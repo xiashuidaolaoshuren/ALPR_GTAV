@@ -111,14 +111,13 @@ python -m server --device cuda
 ```
 
 Open `http://127.0.0.1:8000`. Use `--device cpu` on a machine without an NVIDIA GPU. The UI lets you:
-- Start a video job, with live progress, recognized plates and the annotated video as it runs
+- Start a video job, with live progress and recognized plates as it runs
+- Play the annotated video when the job finishes
 - Review finished jobs in History
 - Process a single image
 - Download the summary CSV, detailed JSON and CSV, and the annotated video
 
 **📸 Screenshot:** [_Placeholder: Web UI new job page_]
-
-### 4. Command-Line Usage
 
 ### 4. Command-Line Usage
 

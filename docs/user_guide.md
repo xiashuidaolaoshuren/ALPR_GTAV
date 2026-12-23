@@ -99,12 +99,21 @@ Package Versions:
 All checks passed! ✓
 ```
 
-**6. Test Web UI Launch**
+**6. Build the Web UI Frontend**
+The server serves the built frontend from `web/dist`, so build it once before the first launch (Node.js 22.13 or newer):
+```powershell
+cd web
+npm ci
+npm run build
+cd ..
+```
+
+**7. Test Web UI Launch**
 ```powershell
 python -m server --device cuda
 ```
 
-Open `http://127.0.0.1:8000`.
+Open `http://127.0.0.1:8000`. Without the frontend build the page returns 404; run step 6 and restart the server.
 
 ---
 
@@ -899,7 +908,7 @@ A: In `outputs/jobs/<job id>/` on the server machine. The History page lists the
 
 **Q: Why is the video not playing?**
 
-A: When FFmpeg is available, the server writes browser-playable H.264. Without FFmpeg it writes `mp4v`, which many browsers cannot play. Check `ffmpeg_available` at `http://127.0.0.1:8000/api/health`.
+A: When FFmpeg is available (on `PATH` or through `imageio-ffmpeg`), the server converts the video to browser-playable H.264 with libx264 and keeps it small. Without FFmpeg it uses OpenCV's direct H.264 encoder when one is installed; those files play in browsers too but are about ten times larger. Only when no direct codec works does it write `mp4v`, which many browsers cannot play, and the job shows a warning. Check `ffmpeg_available` at `http://127.0.0.1:8000/api/health`.
 
 ### Configuration Questions
 

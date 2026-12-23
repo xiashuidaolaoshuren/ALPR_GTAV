@@ -1,7 +1,9 @@
 """Tests for video encoding and fallback behavior."""
 
 import subprocess
+from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import cv2
 import pytest
@@ -56,7 +58,7 @@ def test_encode_convert(tmp_path, monkeypatch, outcome):
         assert not destination.exists()
 
 
-def test_find_ffmpeg_prefers_path_then_imageio_ffmpeg(monkeypatch):
+def test_find_ffmpeg_prefers_path_then_imageio_ffmpeg(monkeypatch: pytest.MonkeyPatch) -> None:
     import importlib.util
     import shutil
     import sys
@@ -79,17 +81,17 @@ def test_find_ffmpeg_prefers_path_then_imageio_ffmpeg(monkeypatch):
     assert find_ffmpeg() is None
 
 
-def test_encode_prefers_ffmpeg_over_direct_codec(tmp_path):
+def test_encode_prefers_ffmpeg_over_direct_codec(tmp_path: Path) -> None:
     from server.encode import VideoEncoder
 
     probe_calls = []
     convert_calls = []
 
-    def probe(*args):
+    def probe(*args: Any) -> str:
         probe_calls.append(args)
         return "avc1"
 
-    def convert(src, dst):
+    def convert(src: Path, dst: Path) -> bool:
         convert_calls.append((src, dst))
         dst.write_bytes(src.read_bytes())
         return True
@@ -105,6 +107,51 @@ def test_encode_prefers_ffmpeg_over_direct_codec(tmp_path):
     assert result.path == path
     assert result.warnings == []
     assert not (tmp_path / "annotated.staging.mp4").exists()
+
+
+def test_encode_failed_conversion_reencodes_directly(tmp_path: Path) -> None:
+    from server.encode import VideoEncoder, video_is_valid
+
+    probe_calls = []
+
+    def probe(*args: Any) -> str:
+        probe_calls.append(args)
+        return "mp4v"
+
+    path = tmp_path / "annotated.mp4"
+    encoder = VideoEncoder(
+        path, 10, 64, 48, probe=probe, ffmpeg=lambda: True,
+        convert=lambda *args: False,
+    )
+    for _ in range(3):
+        encoder.write(np.zeros((48, 64, 3), dtype=np.uint8))
+    result = encoder.finalize()
+    assert probe_calls == [(("avc1", "H264", "X264"), 10, (64, 48), tmp_path)]
+    assert result.path == path
+    assert result.warnings == []
+    assert video_is_valid(path, 3)
+    assert not list(tmp_path.glob("*.staging.*"))
+
+
+def test_encode_invalid_conversion_reencodes_directly(tmp_path: Path) -> None:
+    from server.encode import VideoEncoder, video_is_valid
+
+    def convert(src: Path, dst: Path) -> bool:
+        dst.write_bytes(b"not a video")
+        return True
+
+    path = tmp_path / "annotated.mp4"
+    encoder = VideoEncoder(
+        path, 10, 64, 48, probe=lambda *args: "mp4v", ffmpeg=lambda: True,
+        convert=convert,
+    )
+    for _ in range(3):
+        encoder.write(np.zeros((48, 64, 3), dtype=np.uint8))
+    result = encoder.finalize()
+    assert result.path == path
+    assert result.warnings == []
+    assert video_is_valid(path, 3)
+    assert not list(tmp_path.glob("*.staging.*"))
 
 
 def test_encode_integrity_single_frame(tmp_path):
@@ -176,7 +223,7 @@ def test_encode_converted(tmp_path):
 def test_encode_convert_invalid_output(tmp_path):
     from server.encode import BROWSER_WARNING, VideoEncoder, video_is_valid
 
-    def convert(src, dst):
+    def convert(src: Path, dst: Path) -> bool:
         dst.write_bytes(b"not a video")
         return True
 
@@ -255,7 +302,7 @@ def test_encode_xvid_invalid_conversion(tmp_path, monkeypatch):
     def writer(path, codec, fps, size):
         return Closed() if codec == mp4v else real_writer(path, codec, fps, size)
 
-    def convert(src, dst):
+    def convert(src: Path, dst: Path) -> bool:
         dst.write_bytes(b"not a video")
         return True
 

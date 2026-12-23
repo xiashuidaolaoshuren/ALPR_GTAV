@@ -15,6 +15,7 @@ import socket
 import subprocess
 import sys
 from pathlib import Path
+from typing import Optional
 
 import httpx
 import pytest
@@ -97,7 +98,7 @@ def server_factory(
     started: list[RunningServer] = []
 
     def start(
-        jobs_root: Path | None = None, *, device: str | None = None
+        jobs_root: Optional[Path] = None, *, device: Optional[str] = None
     ) -> RunningServer:
         root = tmp_path_factory.mktemp("jobs") if jobs_root is None else Path(jobs_root)
         root.mkdir(parents=True, exist_ok=True)
@@ -133,7 +134,7 @@ def server_factory(
 
 
 @pytest.fixture(scope="session")
-def server(server_factory) -> RunningServer:
+def server(server_factory: Callable[..., RunningServer]) -> RunningServer:
     """One server instance shared by the health, isolation and playback tests."""
     return server_factory()
 

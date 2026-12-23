@@ -128,9 +128,10 @@ class VideoEncoder:
             fps: Output frame rate.
             width: Frame width in pixels.
             height: Frame height in pixels.
-            probe: Codec probe. Tests can inject a result instead of probing.
+            probe: Direct browser-codec probe. Tests can inject a result instead of
+                probing. Used when conversion fails and no FFmpeg is available.
             ffmpeg: Availability check. The real check is used when this is omitted.
-            convert: H.264 conversion used when no browser codec is available.
+            convert: H.264 conversion tried first when FFmpeg is available.
 
         Raises:
             FileNotFoundError: If the output directory does not exist.
@@ -138,6 +139,9 @@ class VideoEncoder:
         self.path = Path(path)
         if not self.path.parent.is_dir():
             raise FileNotFoundError(f"Output directory does not exist: {self.path.parent}")
+        self._probe = probe
+        self._fps = fps
+        self._size = (width, height)
         self.ffmpeg = (ffmpeg or ffmpeg_available)()
         if self.ffmpeg:
             codec = None
@@ -197,6 +201,37 @@ class VideoEncoder:
         self.result = self._finalize()
         return self.result
 
+    def _reencode_direct(self) -> bool:
+        """Copy the staged frames into a direct browser codec; False if none works."""
+        codec = self._probe(BROWSER_CODECS, self._fps, self._size, self.path.parent)
+        if codec is None:
+            return False
+        self.path.unlink(missing_ok=True)
+        capture = cv2.VideoCapture(str(self.staging_path))
+        writer = None
+        try:
+            writer = cv2.VideoWriter(str(self.path), cv2.VideoWriter_fourcc(*codec),
+                                     self._fps, self._size)
+            if not writer.isOpened():
+                self.path.unlink(missing_ok=True)
+                return False
+            while True:
+                ok, frame = capture.read()
+                if not ok:
+                    break
+                writer.write(frame)
+        except cv2.error:
+            self.path.unlink(missing_ok=True)
+            return False
+        finally:
+            capture.release()
+            if writer is not None:
+                writer.release()
+        if not video_is_valid(self.path, self.frames):
+            self.path.unlink(missing_ok=True)
+            return False
+        return True
+
     def _finalize(self) -> EncodeResult:
         if self.writer is not None:
             self.writer.release()
@@ -213,6 +248,9 @@ class VideoEncoder:
                 self.staging_path.unlink(missing_ok=True)
                 self.path.unlink(missing_ok=True)
                 return EncodeResult(None, ["Video could not be created."])
+            if self.ffmpeg and self._reencode_direct():
+                self.staging_path.unlink(missing_ok=True)
+                return EncodeResult(self.path, [])
             fallback_path = self.path.with_suffix(self.staging_path.suffix)
             if fallback_path != self.path:
                 self.path.unlink(missing_ok=True)

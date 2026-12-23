@@ -175,11 +175,12 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### T5 — Video encoding with codec fallback
 
-- [x] **Do:** Move the codec fallback (avc1 → H264 → X264 → mp4v + FFmpeg convert) and FFmpeg check from the GUI wrapper into `server/encode.py` without Streamlit. Add an integrity check on the output.
+- [x] **Do:** Move the codec fallback and FFmpeg check from the GUI wrapper into `server/encode.py` without Streamlit. Add an integrity check on the output. FFmpeg libx264 is tried first; when FFmpeg is missing or conversion fails, fall back to the direct codecs avc1 → H264 → X264, then mp4v with a browser warning.
 - **Consumes:** `gui/utils/pipeline_wrapper.py` logic (read-only; do not edit `gui/`).
 - **Produces:** `VideoEncoder(path, fps, w, h)` with `.write(frame)`, `.finalize() -> EncodeResult(path|None, warnings)`, and `.discard()` for partial-file cleanup; `ffmpeg_available()`.
 - **Acceptance:**
   - Without FFmpeg and with only mp4v, finalize returns a path plus a "may not play in browsers" warning.
+  - With FFmpeg available, libx264 conversion is tried before any direct codec; a failed conversion falls back to a direct browser codec, and to mp4v only when none works.
   - Total failure or a corrupt file returns `path=None` plus a warning and no exception.
   - A valid H.264 file returns no warning.
 - **Blocked by:** —
@@ -447,3 +448,4 @@ Per subtask, obey **`TDD suitable`**: `yes` is strict test-driven-development; `
 | 2026-12-23 | F7 deploys the static demo on Vercel instead of GitHub Pages; no GitHub Actions workflow | material (agreed) |
 | 2026-12-23 | T16 adds `tests/smoke/` (slow-marked real-GPU smoke: devices, video → image → video isolation, live SSE, exports, browser playback, restart recovery) and records the gate in `docs/superpowers/notes/2026-12-23-t16-acceptance-results.md`; no production change | equivalent (agreed) |
 | 2026-12-23 | T17 deletes `gui/` and drops `streamlit` (`uv.lock` loses only the Streamlit tree); also updates `docs/developer_guide.md` and `docs/project_structure.md`, which described the GUI in detail; `docs/report/` untouched | material (agreed) |
+| 2026-12-23 | T5 prefers FFmpeg libx264 over direct OpenCV codecs (about 5 Mbps versus about 58 Mbps, which breaks the 10 MB sample cap); when FFmpeg is missing or conversion fails, it falls back to avc1/H264/X264 and then mp4v with a warning; no API or dependency change | material (agreed) |

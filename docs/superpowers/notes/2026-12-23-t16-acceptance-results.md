@@ -147,3 +147,28 @@ Browser-tool notes: the extension cannot attach local files to `<input type=file
 and images were placed in the real file input as `File` objects fetched over a loopback
 server, which exercises the same change handler, validation and upload path; clicks that the
 tool could not deliver were issued as DOM clicks on the same controls.
+
+## Follow-up: playback inside the built apps (2026-12-23, later the same day)
+
+Observation 1 is closed. Playback and row-click seeking were re-checked inside the built
+pages themselves, driven by a throwaway Node script over the Chrome DevTools protocol
+(headless `chrome.exe --headless=new --disable-gpu`, autoplay allowed). No repository code
+was changed for this check.
+
+| App | Setup | Result |
+|---|---|---|
+| Static demo | `npm run build:demo`, `vite preview` at `http://localhost:4173`, ALPR server stopped | Clear day and Rainy night both loaded and played |
+| Live job | `npm run build`, `.venv/Scripts/python.exe -m server --device cuda`, existing finished job `705be6c5-…` | Loaded and played |
+
+In each app the video element reached `readyState 4` with a decoded picture
+(`videoWidth 1920`), played from 0 s to about 0.8 s, and a click on a track row fired
+`seeked` at that row's best frame with `aria-current="true"` on the row and playback
+resuming from the new position:
+
+- Demo, Clear day: 6.93 s; row `#17 87WJS141` → 4.0 s (frame 120).
+- Demo, Rainy night: 6.0 s; row `#5 85TSV030` → 0.2 s (frame 6), then played on to 0.8 s.
+- Live job `705be6c5-…`: 6.0 s, 6 tracks; row `#5 85TSV030` → 0.2 s (frame 6), then played
+  on to 0.8 s.
+
+Screenshots of each state showed the annotated frame with the plate at the selected row's
+reading. `web/dist` was left holding the live build.

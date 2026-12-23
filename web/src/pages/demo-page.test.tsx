@@ -45,6 +45,22 @@ const DAY_DETAIL = sample({
   ],
 });
 
+const NIGHT_DETAIL = sample({
+  id: "night1",
+  source_filename: "rainy-night.mp4",
+  video_info: { fps: 30, width: 1920, height: 1080, total_frames: 180, output: "annotated.mp4" },
+  summary: [{ track_id: 1, text: "85TSV030", confidence: 0.9994, first_frame: 0, best_frame: 0 }],
+});
+
+/** Stub the sample index and both sample details; returns the recorded calls. */
+function stubSamples() {
+  return stubFetch({
+    "GET /samples/index.json": () => jsonResponse(200, INDEX),
+    "GET /samples/day1/job.json": () => jsonResponse(200, DAY_DETAIL),
+    "GET /samples/night1/job.json": () => jsonResponse(200, NIGHT_DETAIL),
+  });
+}
+
 function renderDemo() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -130,17 +146,7 @@ describe("DemoPage results from static files", () => {
 
 describe("DemoPage sample switching", () => {
   it("fetches only the chosen sample and drops the previous track selection", async () => {
-    const NIGHT_DETAIL = sample({
-      id: "night1",
-      source_filename: "rainy-night.mp4",
-      video_info: { fps: 30, width: 1920, height: 1080, total_frames: 180, output: "annotated.mp4" },
-      summary: [{ track_id: 1, text: "85TSV030", confidence: 0.9994, first_frame: 0, best_frame: 0 }],
-    });
-    const calls = stubFetch({
-      "GET /samples/index.json": () => jsonResponse(200, INDEX),
-      "GET /samples/day1/job.json": () => jsonResponse(200, DAY_DETAIL),
-      "GET /samples/night1/job.json": () => jsonResponse(200, NIGHT_DETAIL),
-    });
+    const calls = stubSamples();
     renderDemo();
 
     await screen.findByText("46AQV201");
@@ -170,17 +176,7 @@ describe("DemoPage sample switching", () => {
 
 describe("DemoPage keyboard selection", () => {
   it("moves the choice with arrow keys, wrapping, and keeps one tab stop", async () => {
-    const NIGHT_DETAIL = sample({
-      id: "night1",
-      source_filename: "rainy-night.mp4",
-      video_info: { fps: 30, width: 1920, height: 1080, total_frames: 180, output: "annotated.mp4" },
-      summary: [{ track_id: 1, text: "85TSV030", confidence: 0.9994, first_frame: 0, best_frame: 0 }],
-    });
-    stubFetch({
-      "GET /samples/index.json": () => jsonResponse(200, INDEX),
-      "GET /samples/day1/job.json": () => jsonResponse(200, DAY_DETAIL),
-      "GET /samples/night1/job.json": () => jsonResponse(200, NIGHT_DETAIL),
-    });
+    stubSamples();
     renderDemo();
 
     const [clear, rainy] = await screen.findAllByRole("radio");
