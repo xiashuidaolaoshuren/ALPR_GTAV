@@ -9,6 +9,8 @@ import { defineConfig } from "vite";
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
+  // Vercel serves the demo at the root; VITE_BASE lets a sub-path deployment override it.
+  base: process.env.VITE_BASE ?? "/",
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

@@ -74,6 +74,7 @@ Order is **backend-first**: the results/cancel/recovery contracts constrain what
 | `web/src/components/results/` | create | Shared results view (player, track table, downloads) | `<ResultsView source>` | provisional |
 | `scripts/build_demo_samples.py` | create | Run chosen clips through the job runner, gate duration/size/browser playback, and copy output to `web/public/samples/` | CLI | provisional |
 | `web/public/samples/` | create | Static completed samples and index (`index.json` list shape; `<id>/job.json` detail) | static | provisional |
+| `web/vercel.json`, `web/.env.demo` | create (F7) | Vercel static demo: `npm run build:demo`, SPA rewrite that keeps `samples/` and `assets/` as real paths | deploy config | provisional |
 
 ### Blast radius
 
@@ -377,7 +378,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### F7 — Demo page and demo build
 
-- [ ] **Do:** Demo page (choose a sample, show its results immediately, label **Preprocessed**, load only the selected sample) with a demo build and a GitHub Pages deploy configuration.
+- [x] **Do:** Demo page (choose a sample, show its results immediately, label **Preprocessed**, load only the selected sample) with a demo build and a Vercel deploy configuration (`web/vercel.json`, Root Directory `web`).
 - **Consumes:** F4 static adapter, D1 output.
 - **Acceptance:**
   - Only the selected sample is fetched.
@@ -386,7 +387,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
   - All downloads work from static paths.
 - **Blocked by:** F4, D1
 - **Plan mode:** skip
-- **TDD suitable:** partial (sample selection and fetch behavior are test-first; Pages config is verified manually)
+- **TDD suitable:** partial (sample selection and fetch behavior are test-first; Vercel config is verified manually)
 - **TDD suitable reason:** Deployment config is declarative.
 - **Verification:** `cd web && VITE_MODE=demo npm run build && npx vite preview`; manual check with the server stopped.
 
@@ -443,3 +444,4 @@ Per subtask, obey **`TDD suitable`**: `yes` is strict test-driven-development; `
 | 2026-12-17 | F5 adds `created_at` to the public `Job` shape (T8) so History can show Submitted; Duration, Tracks and Rerun are dropped | material (agreed) |
 | 2026-12-18 | Visual alignment with the OpenDesign prototype: F1 shell layout (900px breakpoint), F3 Job and New job states, F5 status badges, header New job link and Escape-to-close delete dialog; no interface or API change | equivalent (agreed) |
 | 2026-12-22 | D1 uses local headless Chrome/Edge to verify playback and seeking, API list/detail metadata and sample-only CSV exceptions | material (agreed) |
+| 2026-12-23 | F7 deploys the static demo on Vercel instead of GitHub Pages; no GitHub Actions workflow | material (agreed) |

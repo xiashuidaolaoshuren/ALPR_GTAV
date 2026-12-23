@@ -11,7 +11,7 @@ import { buildRoutes, type AppMode } from "@/routes";
 
 const mode: AppMode = import.meta.env.VITE_MODE === "demo" ? "demo" : "live";
 const queryClient = new QueryClient();
-const router = createBrowserRouter(buildRoutes(mode));
+const router = createBrowserRouter(buildRoutes(mode), { basename: import.meta.env.BASE_URL });
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -17,7 +17,7 @@ The Streamlit GUI is hard to customize, polls with `st.rerun()`, shows no annota
 
 | Topic | Decision |
 |---|---|
-| Demo hosting | A static frontend shows completed, preprocessed sample clips. GitHub Pages by default; no GPU hosting. |
+| Demo hosting | A static frontend shows completed, preprocessed sample clips. Deployed on Vercel; no GPU hosting. |
 | Live processing | Runs on the user's machine. FastAPI serves the built frontend and API from one origin (`http://localhost:8000`). |
 | Live view | Stream progress, processing FPS, recognized track updates, and logs. Play the annotated video when the job finishes; no annotated preview frames. |
 | Results | One row per recognized track, with its highest-confidence valid reading. A track is a sighting, not a verified vehicle identity. |

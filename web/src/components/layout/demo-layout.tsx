@@ -17,7 +17,11 @@ export function DemoLayout() {
         </div>
         <ThemeToggle />
       </header>
-      <main id="view" tabIndex={-1} className="min-w-0 flex-1 p-6">
+      <main
+        id="view"
+        tabIndex={-1}
+        className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-8 py-6 max-[899px]:px-4 max-[899px]:pt-4"
+      >
         <Outlet />
       </main>
     </div>

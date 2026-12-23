@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildRoutes, type AppMode } from "@/routes";
 import { FakeEventSource } from "@/test/fake-event-source";
+import { jsonResponse, stubFetch } from "@/test/fetch";
 
 beforeEach(() => {
   FakeEventSource.reset();
@@ -39,14 +40,20 @@ describe("live routes", () => {
 });
 
 describe("demo routes", () => {
+  const DEMO_HEADING = "Plate recognition on GTA V footage";
+
+  beforeEach(() => {
+    stubFetch({ "GET /samples/index.json": () => jsonResponse(200, []) });
+  });
+
   it("renders only the Demo page at the root", () => {
     renderAt("/", "demo");
-    expect(screen.getByRole("heading", { level: 1, name: "Demo" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: DEMO_HEADING })).toBeInTheDocument();
   });
 
   it("redirects live-only paths to the Demo page", async () => {
     renderAt("/history", "demo");
-    expect(await screen.findByRole("heading", { level: 1, name: "Demo" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: DEMO_HEADING })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "History" })).not.toBeInTheDocument();
   });
 });
