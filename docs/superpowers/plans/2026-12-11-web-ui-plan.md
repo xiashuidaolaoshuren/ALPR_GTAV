@@ -397,7 +397,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### T16 — Acceptance suite and Windows GPU smoke test
 
-- [ ] **Do:** Close the test gaps from spec §8 (anything not covered per task) and run the manual or slow-marked GPU smoke test.
+- [x] **Do:** Close the test gaps from spec §8 (anything not covered per task) and run the manual or slow-marked GPU smoke test.
 - **Consumes:** everything above.
 - **Acceptance** (recorded in the changelog or a short results note):
   - Two videos with an image request between them, with tracker isolation shown.
@@ -445,3 +445,4 @@ Per subtask, obey **`TDD suitable`**: `yes` is strict test-driven-development; `
 | 2026-12-18 | Visual alignment with the OpenDesign prototype: F1 shell layout (900px breakpoint), F3 Job and New job states, F5 status badges, header New job link and Escape-to-close delete dialog; no interface or API change | equivalent (agreed) |
 | 2026-12-22 | D1 uses local headless Chrome/Edge to verify playback and seeking, API list/detail metadata and sample-only CSV exceptions | material (agreed) |
 | 2026-12-23 | F7 deploys the static demo on Vercel instead of GitHub Pages; no GitHub Actions workflow | material (agreed) |
+| 2026-12-23 | T16 adds `tests/smoke/` (slow-marked real-GPU smoke: devices, video → image → video isolation, live SSE, exports, browser playback, restart recovery) and records the gate in `docs/superpowers/notes/2026-12-23-t16-acceptance-results.md`; no production change | equivalent (agreed) |
