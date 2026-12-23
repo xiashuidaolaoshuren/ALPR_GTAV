@@ -681,10 +681,10 @@ See [Troubleshooting Guide](docs/troubleshooting.md) for:
 - **[Project Structure](docs/project_structure.md)** - Codebase organization and module overview
 
 ### Additional Resources
-- **[Annotation Guide](docs/annotation_guide.md)** - How to annotate GTA V plates
-- **[Frame Sampling Guide](docs/frame_sampling_guide.md)** - Optimal frame extraction strategies
-- **[Detection Comparison Report](docs/detection_comparison_report.md)** - Model performance analysis
-- **[OCR Confusion Correction](docs/ocr_confusion_correction.md)** - Character recognition improvements
+- **[Annotation Guide](docs/dev/annotation_guide.md)** - How to annotate GTA V plates
+- **[Frame Sampling Guide](docs/dev/frame_sampling_guide.md)** - Optimal frame extraction strategies
+- **[Detection Comparison Report](docs/dev/detection_comparison_report.md)** - Model performance analysis
+- **[OCR Confusion Correction](docs/dev/ocr_confusion_correction.md)** - Character recognition improvements
 
 ---
 
