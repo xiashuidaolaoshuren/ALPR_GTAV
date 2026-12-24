@@ -908,7 +908,7 @@ A: In `outputs/jobs/<job id>/` on the server machine. The History page lists the
 
 **Q: Why is the video not playing?**
 
-A: When FFmpeg is available (on `PATH` or through `imageio-ffmpeg`), the server converts the video to browser-playable H.264 with libx264 and keeps it small. Without FFmpeg it uses OpenCV's direct H.264 encoder when one is installed; those files play in browsers too but are about ten times larger. Only when no direct codec works does it write `mp4v`, which many browsers cannot play, and the job shows a warning. Check `ffmpeg_available` at `http://127.0.0.1:8000/api/health`.
+A: When FFmpeg is available (on `PATH`, or through `imageio-ffmpeg`, which is installed with the requirements), the server converts the video to browser-playable H.264 with libx264 and keeps it small. Without FFmpeg it uses OpenCV's direct H.264 encoder when one is installed; those files play in browsers too but are about ten times larger. Only when no direct codec works does it write `mp4v`, which many browsers cannot play, and the job shows a warning. Check `ffmpeg_available` at `http://127.0.0.1:8000/api/health`.
 
 ### Configuration Questions
 

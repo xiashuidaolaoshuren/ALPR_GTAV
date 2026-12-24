@@ -24,6 +24,7 @@ dependencies = [
     "uvicorn==0.40.0",
     "sse-starlette==2.2.1",
     "python-multipart==0.0.21",
+    "imageio-ffmpeg>=0.6.0",  # bundled FFmpeg (libx264) for small, browser-playable videos
     "httpx==0.28.1",  # FastAPI TestClient
 ]
 

@@ -752,7 +752,7 @@ cd ..
 
 **Solution:**
 
-1. Install FFmpeg and put it on `PATH`, or install the `imageio-ffmpeg` package. This gives the small libx264 output and avoids the warning.
+1. Reinstall the requirements to get the `imageio-ffmpeg` package (it bundles FFmpeg), or install FFmpeg and put it on `PATH`. This gives the small libx264 output and avoids the warning.
 2. Restart the server, check that `ffmpeg_available` is `true`, and run the job again.
 3. If the warning persists with FFmpeg installed, open the server log for the conversion error and check that the FFmpeg build includes libx264.
 
