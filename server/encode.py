@@ -1,6 +1,7 @@
 """Video encoding helpers for the ALPR server."""
 
 import importlib.util
+import logging
 import shutil
 import subprocess
 import tempfile
@@ -10,6 +11,8 @@ from typing import Any, Callable, Optional
 
 import cv2
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 BROWSER_CODECS = ("avc1", "H264", "X264")
 BROWSER_WARNING = "Video may not play in browsers; download it to view."
@@ -90,8 +93,10 @@ def convert_to_h264(src: str | Path, dst: str | Path) -> bool:
                                 timeout=CONVERT_TIMEOUT_S)
         if result.returncode == 0:
             return True
-    except (OSError, subprocess.TimeoutExpired):
-        pass
+        logger.warning("FFmpeg conversion failed with exit code %s: %s", result.returncode,
+                       result.stderr.decode("utf-8", errors="replace")[-2000:])
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        logger.warning("FFmpeg conversion could not run: %s", exc)
     try:
         Path(dst).unlink(missing_ok=True)
     except OSError:
@@ -209,28 +214,28 @@ class VideoEncoder:
         self.path.unlink(missing_ok=True)
         capture = cv2.VideoCapture(str(self.staging_path))
         writer = None
+        copied = False
         try:
             writer = cv2.VideoWriter(str(self.path), cv2.VideoWriter_fourcc(*codec),
                                      self._fps, self._size)
-            if not writer.isOpened():
-                self.path.unlink(missing_ok=True)
-                return False
-            while True:
-                ok, frame = capture.read()
-                if not ok:
-                    break
-                writer.write(frame)
+            if writer.isOpened():
+                while True:
+                    ok, frame = capture.read()
+                    if not ok:
+                        break
+                    writer.write(frame)
+                copied = True
         except cv2.error:
-            self.path.unlink(missing_ok=True)
-            return False
+            pass
         finally:
             capture.release()
             if writer is not None:
                 writer.release()
-        if not video_is_valid(self.path, self.frames):
-            self.path.unlink(missing_ok=True)
-            return False
-        return True
+        if copied and video_is_valid(self.path, self.frames):
+            return True
+        # Delete only after the writer is released; Windows locks open files.
+        self.path.unlink(missing_ok=True)
+        return False
 
     def _finalize(self) -> EncodeResult:
         if self.writer is not None:
@@ -244,6 +249,7 @@ class VideoEncoder:
                 if video_is_valid(self.path, self.frames):
                     self.staging_path.unlink(missing_ok=True)
                     return EncodeResult(self.path, [])
+                logger.warning("FFmpeg produced an invalid video: %s", self.path)
             if not video_is_valid(self.staging_path, self.frames):
                 self.staging_path.unlink(missing_ok=True)
                 self.path.unlink(missing_ok=True)

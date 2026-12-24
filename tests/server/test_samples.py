@@ -1,14 +1,14 @@
 """Tests for the static demo sample generator."""
 
-import cv2
-import pytest
-
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Callable, Optional
+
+import cv2
+import pytest
 
 from scripts.build_demo_samples import (
     MAX_SAMPLE_BYTES,
@@ -53,7 +53,9 @@ class FakeCapture:
         self.released += 1
 
 
-def capture_factory(fps: float, frames: float, opened: bool = True) -> Callable[[str], Any]:
+def capture_factory(
+    fps: float, frames: float, opened: bool = True
+) -> tuple[Callable[[str], FakeCapture], list[FakeCapture]]:
     created = []
 
     def make(path: str) -> FakeCapture:
@@ -188,7 +190,7 @@ def test_package_sample_matches_live_snapshot(tmp_path: Path) -> None:
 
 def test_package_sample_accepts_empty_summary(tmp_path: Path) -> None:
     """A completed job with zero recognized tracks packages an explicit empty summary."""
-    manager, store, source = manager_fixture(tmp_path, [{}])
+    manager, store, source = manager_fixture(tmp_path, [[]])
     try:
         job = manager.submit(source, {}, source_filename="rainy-night.mp4")
         assert wait_done(manager, job.id).status == "done"

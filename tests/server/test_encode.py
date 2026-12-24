@@ -40,7 +40,7 @@ def test_encode_convert(tmp_path, monkeypatch, outcome):
         calls.append((command, kwargs))
         if isinstance(outcome, Exception):
             raise outcome
-        return SimpleNamespace(returncode=outcome)
+        return SimpleNamespace(returncode=outcome, stderr=b"")
 
     monkeypatch.setattr(encode, "find_ffmpeg", lambda: "ffmpeg")
     monkeypatch.setattr(subprocess, "run", run)
@@ -152,6 +152,97 @@ def test_encode_invalid_conversion_reencodes_directly(tmp_path: Path) -> None:
     assert result.warnings == []
     assert video_is_valid(path, 3)
     assert not list(tmp_path.glob("*.staging.*"))
+
+
+def test_encode_failed_reencode_falls_back_to_mp4v(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from server.encode import BROWSER_WARNING, VideoEncoder, video_is_valid
+
+    path = tmp_path / "annotated.mp4"
+    real_writer = cv2.VideoWriter
+
+    class Failing:
+        """A writer that holds its output file open and fails on the first frame."""
+
+        def __init__(self, target: str) -> None:
+            self.handle = open(target, "wb")
+
+        def isOpened(self) -> bool:
+            return True
+
+        def write(self, frame: np.ndarray) -> None:
+            raise cv2.error("write failed")
+
+        def release(self) -> None:
+            self.handle.close()
+
+    def writer(target: str, *args: Any) -> Any:
+        return Failing(target) if target == str(path) else real_writer(target, *args)
+
+    monkeypatch.setattr(cv2, "VideoWriter", writer)
+    encoder = VideoEncoder(
+        path, 10, 64, 48, probe=lambda *args: "mp4v", ffmpeg=lambda: True,
+        convert=lambda *args: False,
+    )
+    for _ in range(3):
+        encoder.write(np.zeros((48, 64, 3), dtype=np.uint8))
+    result = encoder.finalize()
+    assert result.path == path
+    assert result.warnings == [BROWSER_WARNING, "Video conversion failed."]
+    assert video_is_valid(path, 3)
+    assert not list(tmp_path.glob("*.staging.*"))
+
+
+def test_encode_convert_logs_ffmpeg_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    from server import encode
+
+    def run(command: list[str], **kwargs: Any) -> SimpleNamespace:
+        return SimpleNamespace(returncode=1, stderr=b"Unknown encoder 'libx264'\n")
+
+    monkeypatch.setattr(encode, "find_ffmpeg", lambda: "ffmpeg")
+    monkeypatch.setattr(subprocess, "run", run)
+    assert not encode.convert_to_h264(tmp_path / "in.mp4", tmp_path / "out.mp4")
+    assert "exit code 1" in caplog.text
+    assert "Unknown encoder 'libx264'" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "error", [FileNotFoundError("no ffmpeg"), subprocess.TimeoutExpired("ffmpeg", 600)],
+)
+def test_encode_convert_logs_launch_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    error: Exception,
+) -> None:
+    from server import encode
+
+    def run(command: list[str], **kwargs: Any) -> SimpleNamespace:
+        raise error
+
+    monkeypatch.setattr(encode, "find_ffmpeg", lambda: "ffmpeg")
+    monkeypatch.setattr(subprocess, "run", run)
+    assert not encode.convert_to_h264(tmp_path / "in.mp4", tmp_path / "out.mp4")
+    assert str(error) in caplog.text
+
+
+def test_encode_logs_invalid_conversion_output(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    from server.encode import VideoEncoder
+
+    def convert(src: Path, dst: Path) -> bool:
+        dst.write_bytes(b"not a video")
+        return True
+
+    encoder = VideoEncoder(
+        tmp_path / "annotated.mp4", 10, 64, 48, probe=lambda *args: "mp4v",
+        ffmpeg=lambda: True, convert=convert,
+    )
+    encoder.write(np.zeros((48, 64, 3), dtype=np.uint8))
+    encoder.finalize()
+    assert "invalid video" in caplog.text
 
 
 def test_encode_integrity_single_frame(tmp_path):
