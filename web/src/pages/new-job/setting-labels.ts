@@ -28,4 +28,40 @@ export const SETTING_LABELS: Record<string, { label: string; help: string }> = {
     label: "Track max age",
     help: "A track is dropped after this many consecutive frames without a detection. Default 30.",
   },
+  "preprocessing.enable_enhancement": {
+    label: "Enhance plate on retry",
+    help: "If the first OCR read fails, retry once on an enhanced crop. The settings below apply only to that retry. Default on.",
+  },
+  "preprocessing.min_width": {
+    label: "Minimum plate width",
+    help: "Narrower crops are enlarged to this width in pixels. Default 200.",
+  },
+  "preprocessing.use_gaussian_blur": {
+    label: "Gaussian blur",
+    help: "Smooths image noise. Default off.",
+  },
+  "preprocessing.gaussian_kernel_size": {
+    label: "Blur kernel size",
+    help: "Width and height in pixels, odd numbers only. Larger blurs more. Default 3 × 3.",
+  },
+  "preprocessing.use_clahe": {
+    label: "Local contrast (CLAHE)",
+    help: "Evens out contrast in dark or uneven lighting. Default on.",
+  },
+  "preprocessing.clahe_clip_limit": {
+    label: "Contrast limit",
+    help: "Higher adds more contrast, and more noise. Default 2.00.",
+  },
+  "preprocessing.clahe_tile_grid_size": {
+    label: "Contrast grid size",
+    help: "Columns and rows the crop is split into. Default 8 × 8.",
+  },
+  "preprocessing.use_sharpening": {
+    label: "Sharpening",
+    help: "Sharpens character edges. Default on.",
+  },
+  "preprocessing.sharpen_strength": {
+    label: "Sharpening strength",
+    help: "0 has no effect; higher is sharper. Default 1.00.",
+  },
 };
