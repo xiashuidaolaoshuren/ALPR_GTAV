@@ -80,7 +80,7 @@ The web UI is a FastAPI backend (`server/`) with a React frontend (`web/`). The 
 - `src/routes.tsx`: route table. The live build serves `/` (new job), `/jobs/:id`, `/history` and `/image`. The demo build (`VITE_MODE=demo`) serves one page.
 - `src/pages/`: one folder per page. Logic lives in view-model and state modules that are tested without rendering.
 - `src/api/`: REST and SSE client for the live build. `src/components/`: shared layout and UI components.
-- `public/samples/`: published demo samples. The demo loads only the selected sample's files.
+- `public/samples/`: published demo samples, included in the demo build only. The demo loads only the selected sample's files.
 - `dist/`: build output. `npm run build` writes the live build the server serves; `npm run build:demo` writes the static demo, deployed on Vercel through `web/vercel.json`.
 
 ---

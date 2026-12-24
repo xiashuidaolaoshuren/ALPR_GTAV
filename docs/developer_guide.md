@@ -141,7 +141,7 @@ FastAPI app (server/app.py, create_app)
 - `src/routes.tsx` is the route table. The live build serves `/` (new job), `/jobs/:id`, `/history` and `/image`. The demo build (`VITE_MODE=demo`) serves one page.
 - `src/pages/` has one folder per page. Logic lives in view-model and state modules (`*-vm.ts`, `*-state.ts`, `check-*.ts`) that are tested without rendering.
 - `src/api/` is the REST and SSE client for the live build. `src/components/` holds the shared layout and UI components.
-- `public/samples/` holds the published demo samples. The demo loads only the selected sample's files.
+- `public/samples/` holds the published demo samples. Only the demo build includes them, and the demo loads only the selected sample's files.
 
 `npm run build` writes the live build to `web/dist`, which the server serves. `npm run build:demo` writes the static demo to the same folder, and Vercel deploys it through `web/vercel.json`. Rebuild the live version before starting the server again.
 
