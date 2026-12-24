@@ -49,7 +49,7 @@ def test_encode_convert(tmp_path, monkeypatch, outcome):
         destination.write_bytes(b"partial")
     assert encode.convert_to_h264(source, destination) is (outcome == 0)
     command = calls[0][0]
-    assert command[:3] == ["ffmpeg", "-i", str(source)]
+    assert command[:4] == ["ffmpeg", "-hide_banner", "-i", str(source)]
     assert command[-1] == str(destination)
     for flag in ("libx264", "yuv420p", "+faststart", "pad=ceil(iw/2)*2:ceil(ih/2)*2"):
         assert flag in command

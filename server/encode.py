@@ -84,7 +84,7 @@ def convert_to_h264(src: str | Path, dst: str | Path) -> bool:
     """Convert a staged video to browser-friendly H.264, without raising on failure."""
     exe = find_ffmpeg() or "ffmpeg"
     command = [
-        exe, "-i", str(src), "-c:v", "libx264", "-preset", "fast", "-crf", "23",
+        exe, "-hide_banner", "-i", str(src), "-c:v", "libx264", "-preset", "fast", "-crf", "23",
         "-pix_fmt", "yuv420p", "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
         "-movflags", "+faststart", "-y", str(dst),
     ]
