@@ -173,9 +173,36 @@ class TestPreprocessPlate(unittest.TestCase):
         )
 
 
+class TestSharpening(unittest.TestCase):
+    """Sharpening must preserve brightness at every configured strength."""
+
+    def _sharpen(self, image, strength):
+        return preprocess_plate(
+            image,
+            {'min_width': 50, 'use_sharpening': True, 'sharpen_strength': strength},
+        )
+
+    def test_uniform_image_keeps_its_value_at_any_strength(self):
+        image = np.full((50, 150), 120, dtype=np.uint8)
+        for strength in (0.0, 0.5, 1.5, 3.0):
+            with self.subTest(strength=strength):
+                np.testing.assert_array_equal(self._sharpen(image, strength), image)
+
+    def test_zero_strength_leaves_image_unchanged(self):
+        image = np.random.RandomState(0).randint(0, 256, (50, 150), dtype=np.uint8)
+        np.testing.assert_array_equal(self._sharpen(image, 0.0), image)
+
+    def test_default_strength_matches_classic_sharpen_kernel(self):
+        image = np.random.RandomState(1).randint(0, 256, (50, 150), dtype=np.uint8)
+        kernel = np.array([[-1, -1, -1], [-1, 9, -1], [-1, -1, -1]], dtype=np.float32)
+        np.testing.assert_array_equal(
+            self._sharpen(image, 1.0), cv2.filter2D(image, -1, kernel)
+        )
+
+
 class TestResizeMaintainingAspect(unittest.TestCase):
     """Test cases for resize_maintaining_aspect function."""
-    
+
     def test_resize_upscale(self):
         """Test upscaling a small image."""
         img = np.random.randint(0, 255, (100, 300), dtype=np.uint8)
