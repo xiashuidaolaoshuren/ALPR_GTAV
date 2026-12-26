@@ -1,0 +1,237 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "ALPR GTA V System Architecture",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "web-flow",
+        "label": "Web UI & Job Runtime",
+        "focus": ["web-ui", "api", "job-runner", "job-store", "pipeline"],
+        "note": "Browser uploads flow through FastAPI and JobManager into the shared ALPRPipeline and job store."
+      },
+      {
+        "id": "ml-pipeline",
+        "label": "Core ML Pipeline",
+        "focus": ["pipeline", "detector", "tracker", "ocr"],
+        "note": "Each frame runs YOLOv8n + ByteTrack, PlateTrack OCR gating, and CPU PaddleOCR with regex post-processing."
+      },
+      {
+        "id": "cli-and-assets",
+        "label": "Batch CLI & Assets",
+        "focus": ["cli", "config-weights", "pipeline"],
+        "note": "Offline video runs invoke ALPRPipeline directly using validated YAML config and fine-tuned weights."
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "web-ui",
+      "type": "frontend",
+      "label": "Web UI",
+      "sublabel": "React + Vite SPA",
+      "tag": "Live / Static Demo",
+      "brand": "react",
+      "pos": [40, 100],
+      "size": [165, 72]
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "FastAPI Server",
+      "sublabel": "REST · SSE · SPA",
+      "brand": "fastapi",
+      "pos": [295, 100],
+      "size": [165, 72]
+    },
+    {
+      "id": "job-runner",
+      "type": "messagebus",
+      "label": "Job Manager",
+      "sublabel": "Queue · SSE · Encode",
+      "pos": [555, 100],
+      "size": [175, 72]
+    },
+    {
+      "id": "job-store",
+      "type": "database",
+      "label": "Job Store",
+      "sublabel": "outputs/jobs · Exports",
+      "pos": [825, 100],
+      "size": [175, 72]
+    },
+    {
+      "id": "cli",
+      "type": "external",
+      "label": "Batch CLI",
+      "sublabel": "process_video.py",
+      "brand": "python",
+      "pos": [295, 300],
+      "size": [165, 72]
+    },
+    {
+      "id": "pipeline",
+      "type": "backend",
+      "label": "ALPRPipeline",
+      "sublabel": "ModelHost · process_frame()",
+      "pos": [555, 300],
+      "size": [175, 72]
+    },
+    {
+      "id": "detector",
+      "type": "backend",
+      "label": "YOLOv8n + ByteTrack",
+      "sublabel": "Detect & Track",
+      "tag": "CUDA / CPU",
+      "brand": "pytorch",
+      "pos": [825, 300],
+      "size": [185, 72]
+    },
+    {
+      "id": "tracker",
+      "type": "backend",
+      "label": "Track State",
+      "sublabel": "PlateTrack · OCR Gate",
+      "pos": [1100, 300],
+      "size": [175, 72]
+    },
+    {
+      "id": "config-weights",
+      "type": "database",
+      "label": "Config & Weights",
+      "sublabel": "YAML + YOLOv8n .pt",
+      "pos": [295, 500],
+      "size": [165, 72]
+    },
+    {
+      "id": "ocr",
+      "type": "backend",
+      "label": "PaddleOCR 3.x",
+      "sublabel": "Regex + CLAHE Retry",
+      "tag": "CPU only",
+      "pos": [1100, 500],
+      "size": [175, 72]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Server Runtime",
+      "wraps": ["api", "job-runner", "job-store"]
+    },
+    {
+      "kind": "region",
+      "label": "ALPR Engine",
+      "wraps": ["pipeline", "detector", "tracker", "ocr"]
+    }
+  ],
+  "connections": [
+    {
+      "id": "ui-to-api",
+      "from": "web-ui",
+      "to": "api",
+      "label": "HTTP / SSE",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api-to-jobs",
+      "from": "api",
+      "to": "job-runner",
+      "label": "video jobs",
+      "variant": "emphasis"
+    },
+    {
+      "id": "jobs-to-store",
+      "from": "job-runner",
+      "to": "job-store",
+      "label": "MP4 · JSON · CSV"
+    },
+    {
+      "id": "jobs-to-pipeline",
+      "from": "job-runner",
+      "to": "pipeline",
+      "label": "video frames",
+      "variant": "emphasis",
+      "labelDy": 68
+    },
+    {
+      "id": "api-single-image",
+      "from": "api",
+      "to": "pipeline",
+      "label": "single image",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "top",
+      "labelDy": 26
+    },
+    {
+      "id": "cli-to-pipeline",
+      "from": "cli",
+      "to": "pipeline",
+      "label": "batch frames",
+      "variant": "dashed"
+    },
+    {
+      "id": "config-to-pipeline",
+      "from": "config-weights",
+      "to": "pipeline",
+      "label": "YAML + .pt",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "bottom"
+    },
+    {
+      "id": "pipeline-to-detector",
+      "from": "pipeline",
+      "to": "detector",
+      "label": "frames",
+      "variant": "emphasis"
+    },
+    {
+      "id": "detector-to-tracker",
+      "from": "detector",
+      "to": "tracker",
+      "label": "track IDs",
+      "variant": "emphasis"
+    },
+    {
+      "id": "tracker-to-ocr",
+      "from": "tracker",
+      "to": "ocr",
+      "label": "gated crops",
+      "variant": "emphasis",
+      "labelDy": 78
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Web & Server Runtime",
+      "items": [
+        "React + TypeScript SPA served from web/dist or static demo build",
+        "FastAPI exposes REST endpoints, single-image inference, and SSE updates",
+        "JobManager runs async video jobs and persists artifacts in outputs/jobs"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Three-Stage ALPR Engine",
+      "items": [
+        "YOLOv8n + ByteTrack detects and tracks plates with per-video state reset",
+        "PlateTrack gates OCR execution and expires lost tracks after max_age",
+        "PaddleOCR 3.x applies look-alike fixes, GTA V regex, and CLAHE retry"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Runtime Constraints",
+      "items": [
+        "Device (--device cuda|cpu) is chosen at server startup via ModelHost",
+        "OCR runs on CPU (paddlepaddle 3.2.2) to avoid cuDNN 9 DLL collisions",
+        "ConfigValidator checks configs/pipeline_config.yaml before model load"
+      ]
+    }
+  ]
+}
