@@ -1,11 +1,11 @@
 # User Guide
 
-Complete guide for using the GTA V ALPR system. Covers both GUI and command-line interfaces with step-by-step tutorials.
+Complete guide for using the GTA V ALPR system. Covers both the web UI and command-line interfaces with step-by-step tutorials.
 
 ## Table of Contents
 
 - [Getting Started](#getting-started)
-- [GUI Walkthrough](#gui-walkthrough)
+- [Web UI Walkthrough](#web-ui-walkthrough)
 - [Command-Line Usage](#command-line-usage)
 - [Configuration](#configuration)
 - [Best Practices](#best-practices)
@@ -95,229 +95,86 @@ Package Versions:
 ✓ ultralytics: 8.3.45
 ✓ paddleocr: 2.10.0
 ✓ opencv-python: 4.10.0.84
-✓ streamlit: 1.40.2
 
 All checks passed! ✓
 ```
 
-**6. Test GUI Launch**
+**6. Build the Web UI Frontend**
+The server serves the built frontend from `web/dist`, so build it once before the first launch (Node.js 22.13 or newer):
 ```powershell
-python -m streamlit run gui/app.py
+cd web
+npm ci
+npm run build
+cd ..
 ```
 
-Opens browser at `http://localhost:8501`
+**7. Test Web UI Launch**
+```powershell
+python -m server --device cuda
+```
+
+Open `http://127.0.0.1:8000`. Without the frontend build the page returns 404; run step 6 and restart the server.
 
 ---
 
-## GUI Walkthrough
+## Web UI Walkthrough
 
-The Streamlit GUI provides an intuitive interface for video processing with real-time visualization.
+The web UI processes videos and single images through the same pipeline as the command line. It runs as a local server on the GPU machine and shows live progress in the browser.
 
-### Launching the GUI
+### Launching the Web UI
 
-**Method 1: PowerShell**
+Build the frontend once (Node.js 22.13 or newer):
 ```powershell
-cd ALPR_GTAV
-.venv\Scripts\Activate.ps1
-python -m streamlit run gui/app.py
+cd web
+npm ci
+npm run build
+cd ..
 ```
 
-**Method 2: Command Prompt**
-```cmd
-cd ALPR_GTAV
-.venv\Scripts\activate.bat
-python -m streamlit run gui/app.py
+Start the server from the project root with the virtual environment active:
+```powershell
+python -m server --device cuda
 ```
 
-**Method 3: VS Code**
-- Open project in VS Code
-- Open `gui/app.py`
-- Right-click → Run Python File in Terminal
-- Or use integrated terminal with commands above
+Open `http://127.0.0.1:8000`. The models load when the server starts, so the first page appears after a short wait. Use `--device cpu` on a machine without an NVIDIA GPU, and `--host` or `--port` to change the address.
 
-### GUI Components
+### New Job
 
-**📸 Screenshot:** [_Placeholder: Full GUI interface showing all components labeled_]
+The New job page has three parts:
 
-The interface consists of three main areas:
+1. **Devices**: read-only. Detection uses the device given to the server. A warning appears when OCR falls back to CPU, which is the normal case on Windows.
+2. **Video**: choose an MP4, AVI, MOV or MKV file up to 500 MB.
+3. **Advanced settings**: detection, recognition, tracking and preprocessing parameters with their defaults. Leave them alone unless you know what they change. See [Configuration Guide](configuration_guide.md).
 
-1. **Left Sidebar (Control Panel)** - Configuration and controls
-2. **Main Area (Video Display)** - Processing visualization
-3. **Bottom Area (Info Panel)** - Status and results
+Click **Start** to queue the job. Jobs run one at a time, first in, first out.
 
-### Control Panel (Sidebar)
+### Job Page
 
-**📸 Screenshot:** [_Placeholder: Control panel showing file uploader and sliders_]
+While a job runs, the page shows:
+- Progress bar with the frame count, and processing speed (FPS)
+- Recognized rows as plates are read
+- Log lines from the pipeline
 
-#### 1. Video Upload
+When every frame is processed, the job enters a **finalizing** state: progress is 100%, **Cancel** is disabled and the downloads are not yet available. This step writes the annotated video and the exports.
 
-**Upload Button:**
-- Click "Browse files" or drag & drop
-- Supported formats: MP4, AVI, MOV, MKV
-- Max size: 200MB (configurable)
+When the job is **done**:
+- Play the annotated video in the page
+- Click a row to seek the video to that row's best frame
+- Download the summary CSV, the detailed JSON and CSV, and the annotated video
 
-**Video Information Display:**
-```
-📹 Video: example_video.mp4
-⏱️ Duration: 00:02:30
-📐 Resolution: 1920x1080
-🎬 FPS: 30.0
-📊 Total Frames: 4500
-```
+To stop a running job, click **Cancel** and confirm. The confirmation warns that partial results are discarded. A cancelled job keeps its status and progress, but has no results.
 
-#### 2. Pipeline Parameters
+### History
 
-**Confidence Threshold** (0.0 - 1.0)
-- **Default**: 0.25
-- **Description**: Minimum confidence for plate detection
-- **Lower** = More detections (including false positives)
-- **Higher** = Fewer detections (only high-confidence plates)
-- **Recommended**: 0.20-0.30 for GTA V
+History lists your jobs, newest first, with the time each was submitted. **Open** reopens a job with the same table and downloads. Job folders live in `outputs/jobs`; deleting a job removes its folder.
 
-**IOU Threshold** (0.0 - 1.0)
-- **Default**: 0.45
-- **Description**: Overlap threshold for Non-Maximum Suppression
-- **Lower** = More aggressive suppression (fewer overlapping boxes)
-- **Higher** = Keep more overlapping detections
-- **Recommended**: 0.40-0.50
+### Single Image
 
-**OCR Interval** (1-120 frames)
-- **Default**: 30
-- **Description**: Frames to wait between OCR runs per track
-- **Lower** = More OCR calls (slower, more accurate)
-- **Higher** = Fewer OCR calls (faster, may miss text changes)
-- **Recommended**: 30-60 for balance
+The Image page detects plates in one image. If a video job is running, the page reports that the server is busy and keeps your chosen image. Click **Retry** when the video job finishes to see the annotated image and the recognized plates.
 
-**📸 Screenshot:** [_Placeholder: Slider controls showing default values_]
+### Static Demo
 
-#### 3. Device Selection
-
-**GPU (CUDA)** - Recommended
-- Uses NVIDIA GPU for acceleration
-- 10-30x faster than CPU
-- Requires CUDA-compatible GPU
-
-**CPU** - Fallback option
-- Works on any system
-- Slower processing (2-5 FPS)
-- No GPU required
-
-#### 4. Processing Controls
-
-**Start Processing** Button
-- Begins video processing
-- Disables controls during processing
-- Shows progress bar
-
-**Stop Processing** Button
-- Gracefully stops processing
-- Saves progress up to current frame
-- Re-enables controls
-
-**📸 Screenshot:** [_Placeholder: Start/Stop buttons in different states_]
-
-### Video Display (Main Area)
-
-**📸 Screenshot:** [_Placeholder: Video display showing annotated frame with bounding boxes_]
-
-**Features:**
-- **Real-time Preview**: Shows annotated frames as they're processed
-- **Bounding Boxes**: Green boxes around detected plates
-- **Track IDs**: Numbers identifying each unique plate
-- **Recognized Text**: Displayed above bounding boxes
-- **Confidence Scores**: Shown next to text
-- **FPS Counter**: Processing speed indicator
-
-**Example Frame:**
-```
-┌───────────────────────────┐
-│                           │
-│    [Track 1: 12ABC345]   │  ← Recognized text
-│    [Conf: 0.92]          │  ← Confidence
-│    ┌─────────┐           │
-│    │ Plate   │           │  ← Bounding box
-│    └─────────┘           │
-│                           │
-│  FPS: 35.2               │  ← Processing speed
-└───────────────────────────┘
-```
-
-### Info Panel (Tabs)
-
-**📸 Screenshot:** [_Placeholder: Info panel showing both Status and Logs tabs_]
-
-#### Status Tab
-
-**Metrics:**
-- **Active Tracks**: Number of plates currently being tracked
-- **Recognized**: Total unique plates with text recognized
-- **Processed Frames**: Current frame / Total frames
-- **Processing FPS**: Real-time processing speed
-- **Elapsed Time**: Time since processing started
-
-**Latest Recognitions Table:**
-| Track ID | Text | Confidence | First Seen | Last Seen |
-|----------|------|------------|------------|-----------|
-| 1 | 12ABC345 | 0.92 | Frame 10 | Frame 45 |
-| 2 | 99XYZ123 | 0.88 | Frame 60 | Frame 95 |
-| 3 | 77DEF456 | 0.85 | Frame 120 | Frame 155 |
-
-#### Logs Tab
-
-**Real-time log stream:**
-```
-[INFO] Pipeline initialized successfully
-[INFO] Processing frame 100/4500 (2.22%)
-[INFO] Track 1 OCR: 12ABC345 (conf=0.92)
-[WARNING] Track 2 lost (age > max_age)
-[INFO] Track 3 created
-[INFO] Processing frame 200/4500 (4.44%)
-```
-
-**Log Levels:**
-- **INFO**: Normal operation
-- **WARNING**: Non-critical issues
-- **ERROR**: Processing errors
-- **DEBUG**: Detailed diagnostics (disabled by default)
-
-### Processing Workflow
-
-**Step-by-Step:**
-
-1. **Upload Video**
-   - Click "Browse files" in sidebar
-   - Select video file (e.g., `gameplay.mp4`)
-   - Wait for video info to load
-
-2. **Adjust Parameters** (optional)
-   - Move sliders to desired values
-   - Default values work well for most cases
-
-3. **Select Device**
-   - Choose "GPU (CUDA)" if available
-   - Use "CPU" as fallback
-
-4. **Start Processing**
-   - Click "Start Processing" button
-   - Video display shows annotated frames
-   - Progress bar appears below video
-   - Info panel updates in real-time
-
-5. **Monitor Progress**
-   - Watch Status tab for metrics
-   - Check Logs tab for issues
-   - Observe FPS counter
-
-6. **Stop or Wait for Completion**
-   - Click "Stop Processing" to halt early
-   - Or wait for automatic completion
-
-7. **Download Results**
-   - Click "Download Annotated Video" button
-   - Click "Download Results (JSON)" for data
-   - Files save to your Downloads folder
-
-**📸 Screenshot:** [_Placeholder: Complete workflow showing all steps_]
+The static demo build (`npm run build:demo`) shows two sample results with their videos and exports, and needs no server. It is the version published for viewing; it does not process new videos.
 
 ---
 
@@ -782,19 +639,17 @@ ffmpeg -i input.mp4 -vcodec libx264 -crf 23 -preset medium output.mp4
 
 ## Workflows
 
-### Workflow 1: Single Video Processing (GUI)
+### Workflow 1: Single Video Processing (Web UI)
 
-**Goal:** Process a single video with real-time visualization
+**Goal:** Process a single video with live progress and downloadable results
 
 **Steps:**
-1. Launch GUI: `python -m streamlit run gui/app.py`
-2. Upload video file
-3. Adjust parameters if needed (usually defaults work)
-4. Click "Start Processing"
-5. Monitor progress in Info Panel
-6. Download annotated video and results
+1. Start the server: `python -m server --device cuda`, then open `http://127.0.0.1:8000`
+2. On New job, choose the video. Leave the advanced settings at their defaults for a first run
+3. Click **Start**, then follow progress and recognized rows on the job page
+4. When the job is done, play the annotated video and download the exports
 
-**Use Case:** Quick analysis, demonstration, interactive adjustment
+**Use Case:** Quick analysis, demonstration, comparing results across videos
 
 ---
 
@@ -943,7 +798,7 @@ ffmpeg -i input.avi -vcodec libx264 output.mp4
 
 **Q: Can I use this without a GPU?**
 
-A: Yes, but processing will be 10-30x slower. Set `device: cpu` in config or select CPU in GUI.
+A: Yes, but processing will be 10-30x slower. Set `device: cpu` in the config, or start the server with `--device cpu`.
 
 **Q: How much VRAM do I need?**
 
@@ -1033,35 +888,33 @@ A: In order of impact:
 4. Improve source video quality
 5. Fine-tune OCR model on GTA V plates
 
-### GUI Questions
+### Web UI Questions
 
-**Q: GUI freezes during processing**
+**Q: The page is blank or says it cannot find the app**
 
-A: This is usually normal. Check:
-1. Processing is running in background thread
-2. Stop button should still be clickable
-3. If completely frozen, restart Streamlit
+A: The frontend is not built. Run `npm run build` in `web/`, then restart the server.
 
-**Q: Why don't I see updated results?**
+**Q: Why does my image say the server is busy?**
 
-A: Try:
-1. Wait a few seconds (UI updates every 0.5s)
-2. Check if processing is still running
-3. Click "Stop" and restart if stuck
+A: A video job and an image detection cannot run at the same time on the GPU. Wait for the running video job to finish, then click **Retry** on the Image page.
 
-**Q: Can I adjust parameters during processing?**
+**Q: Can I change settings during processing?**
 
-A: No, parameters are locked during processing. Stop processing, adjust, then restart.
+A: No. Cancel the job, change the settings, and start a new job.
 
 **Q: Where are results saved?**
 
-A: Downloads folder in your browser's default location. Check browser settings if you can't find them.
+A: In `outputs/jobs/<job id>/` on the server machine. The History page lists them, and the downloads come from there.
+
+**Q: Why is the video not playing?**
+
+A: When FFmpeg is available (on `PATH`, or through `imageio-ffmpeg`, which is installed with the requirements), the server converts the video to browser-playable H.264 with libx264 and keeps it small. Without FFmpeg it uses OpenCV's direct H.264 encoder when one is installed; those files play in browsers too but are about ten times larger. Only when no direct codec works does it write `mp4v`, which many browsers cannot play, and the job shows a warning. Check `ffmpeg_available` at `http://127.0.0.1:8000/api/health`.
 
 ### Configuration Questions
 
-**Q: Which config file is used by GUI?**
+**Q: Which config file does the web UI use?**
 
-A: `configs/pipeline_config.yaml` by default. GUI sliders override some parameters.
+A: `configs/pipeline_config.yaml` by default. The advanced settings on New job override some of its values for that job.
 
 **Q: How do I create custom configs?**
 
@@ -1075,7 +928,7 @@ A:
 
 A: Pipeline will fail with error message. Use `validate_config.py` to check:
 ```powershell
-python scripts/diagnostics/validate_config.py configs/my_config.yaml
+python scripts/utils/validate_config.py configs/my_config.yaml
 ```
 
 ### Error Messages
@@ -1101,14 +954,6 @@ A: Video codec issue:
 ```powershell
 # Convert video with ffmpeg
 ffmpeg -i input.mp4 -vcodec libx264 output.mp4
-```
-
-**Q: `StreamlitAPIException: Too many reruns`**
-
-A: GUI refresh loop issue. Restart Streamlit:
-```powershell
-# Press Ctrl+C in terminal
-# Re-run: python -m streamlit run gui/app.py
 ```
 
 ---

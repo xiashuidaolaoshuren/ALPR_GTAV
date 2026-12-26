@@ -1,5 +1,6 @@
 """FastAPI application factory for the ALPR server."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path, PurePosixPath
@@ -13,6 +14,7 @@ from starlette.responses import Response
 from starlette.types import Scope
 
 from server.jobs.manager import JobManager
+from server.loop_errors import installed_loop_handler
 from server.jobs.runner import EncoderFactory, ReaderFactory
 from server.jobs.store import JobStore
 from server.routes import downloads, health, images, jobs, settings
@@ -93,6 +95,12 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        with installed_loop_handler(asyncio.get_running_loop()):
+            async with _serve(app):
+                yield
+
+    @asynccontextmanager
+    async def _serve(app: FastAPI) -> AsyncIterator[None]:
         if host is not None:
             active_host = host
         else:

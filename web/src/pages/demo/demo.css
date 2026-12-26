@@ -1,0 +1,36 @@
+/* Demo page. Layout values come from the approved OpenDesign prototype ("Demo build").
+   Colors, type and radii use the tokens in src/index.css only. */
+
+.demo-page { display: grid; gap: 20px; }
+.demo-intro { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; justify-content: space-between; }
+.demo-title { font-size: var(--t-xl); line-height: 1.25; font-weight: 600; letter-spacing: -0.015em; }
+.demo-lead { margin-top: 4px; font-size: var(--t-body); color: var(--muted-foreground); max-width: 68ch; }
+.demo-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+/* Segmented control */
+.segmented { display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--radius-lg); background: var(--muted); border: 1px solid var(--border); }
+.segment { display: grid; gap: 0; min-height: 32px; padding: 4px 12px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--muted-foreground); font-size: var(--t-sm); font-weight: 500; text-align: left; align-content: center; }
+.segment[aria-checked="true"] { background: var(--background); color: var(--foreground); box-shadow: var(--shadow-sm); }
+.segment-sub { font-size: var(--t-xs); font-weight: 400; color: var(--muted-foreground); font-family: var(--font-mono); }
+
+/* Badge */
+.badge { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border: 1px solid var(--info-border); border-radius: var(--radius-md); font-size: var(--t-xs); font-weight: 500; line-height: 1; white-space: nowrap; background: var(--info-bg); color: var(--info-fg); }
+
+/* Tooltip, placed under the badge and right-aligned */
+.tip { position: relative; display: inline-flex; }
+.tip-content {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 40;
+  width: max-content; max-width: 280px; padding: 8px 10px;
+  border-radius: var(--radius-md); background: var(--primary); color: var(--primary-foreground);
+  font-size: var(--t-xs); font-weight: 400; line-height: 1.45; text-align: left; white-space: normal;
+  box-shadow: var(--shadow-md);
+  opacity: 0; transform: translateY(4px); pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+.tip:hover .tip-content, .tip:focus-within .tip-content { opacity: 1; transform: translateY(0); }
+
+.demo-note { font-size: var(--t-sm); color: var(--muted-foreground); }
+
+@media (max-width: 640px) {
+  .demo-controls { width: 100%; }
+}

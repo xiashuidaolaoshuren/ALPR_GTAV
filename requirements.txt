@@ -31,6 +31,7 @@ fastapi==0.128.0
 uvicorn==0.40.0
 sse-starlette==2.2.1
 python-multipart==0.0.21
+imageio-ffmpeg>=0.6.0  # bundled FFmpeg (libx264) for small, browser-playable videos
 
 # Utilities
 tqdm>=4.65.0
@@ -40,6 +41,3 @@ Pillow>=9.5.0
 
 # Annotation Tool (for Week 2)
 label-studio>=1.8.0
-
-# GUI Framework
-streamlit>=1.28.0

@@ -8,8 +8,14 @@ import { defineConfig } from "vite";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  // Vercel serves the demo at the root; VITE_BASE lets a sub-path deployment override it.
+  base: process.env.VITE_BASE ?? "/",
   plugins: [react(), tailwindcss()],
+  build: {
+    // public/ holds only the demo samples. Any future file there reaches the demo build only.
+    copyPublicDir: mode === "demo",
+  },
   resolve: {
     alias: {
       "@": path.resolve(here, "src"),
@@ -25,4 +31,4 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
   },
-});
+}));

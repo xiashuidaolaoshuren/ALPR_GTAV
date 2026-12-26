@@ -67,6 +67,8 @@ training_metrics.csv
 *.csv
 *.json
 !web/**/*.json
+!web/public/samples/*/summary.csv
+!web/public/samples/*/plates.csv
 *.jsonl
 !web/src/lib/
 *.parquet

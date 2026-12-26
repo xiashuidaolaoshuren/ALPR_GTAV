@@ -67,6 +67,47 @@ describe("NewJobPage settings", () => {
     // A key the catalog declares but the UI has no label for falls back to its key.
     expect(screen.getByText("future.setting")).toBeInTheDocument();
   });
+
+  it("labels every preprocessing setting and names both boxes of a pair", async () => {
+    const bool = (key: string) => ({ key, type: "boolean" as const, default: true });
+    const pair = (key: string) => ({ key, type: "integer_pair" as const, default: [3, 3], length: 2 });
+    const num = (key: string) => ({ key, type: "number" as const, default: 1, minimum: 0, maximum: 3 });
+    const advanced = [
+      bool("preprocessing.enable_enhancement"),
+      { key: "preprocessing.min_width", type: "integer" as const, default: 200, minimum: 50, maximum: 1000 },
+      bool("preprocessing.use_gaussian_blur"),
+      pair("preprocessing.gaussian_kernel_size"),
+      bool("preprocessing.use_clahe"),
+      num("preprocessing.clahe_clip_limit"),
+      pair("preprocessing.clahe_tile_grid_size"),
+      bool("preprocessing.use_sharpening"),
+      num("preprocessing.sharpen_strength"),
+    ];
+    stubFetch({
+      "GET /api/settings": () => jsonResponse(200, { basic: catalog.basic, advanced }),
+      "GET /api/health": () => jsonResponse(200, healthyHealth),
+    });
+    renderPage();
+    await screen.findByLabelText("Detection confidence threshold");
+    fireEvent.click(screen.getByRole("button", { name: /advanced/i }));
+
+    for (const label of [
+      "Enhance plate on retry",
+      "Minimum plate width",
+      "Gaussian blur",
+      "Blur kernel size",
+      "Local contrast (CLAHE)",
+      "Contrast limit",
+      "Contrast grid size",
+      "Sharpening",
+      "Sharpening strength",
+    ]) {
+      expect(screen.getByLabelText(label)).toBeInTheDocument();
+    }
+    expect(screen.getByLabelText("Blur kernel size, second value")).toBeInTheDocument();
+    expect(screen.getByLabelText("Contrast grid size, second value")).toBeInTheDocument();
+    expect(screen.queryByText(/^preprocessing\./)).toBeNull();
+  });
 });
 
 describe("NewJobPage upload check", () => {

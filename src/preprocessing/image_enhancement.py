@@ -117,7 +117,7 @@ def preprocess_plate(cropped_image: np.ndarray, config: dict) -> np.ndarray:
         # Create sharpening kernel
         kernel = np.array([[-1, -1, -1], [-1, 9, -1], [-1, -1, -1]], dtype=np.float32)
         kernel = kernel * strength
-        kernel[1, 1] = 9 - (strength - 1) * 8  # Adjust center
+        kernel[1, 1] = 1 + 8 * strength  # Kernel sums to 1, so brightness is kept
         image = cv2.filter2D(image, -1, kernel)
 
     return image

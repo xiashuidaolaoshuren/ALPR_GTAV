@@ -68,12 +68,13 @@ Order is **backend-first**: the results/cancel/recovery contracts constrain what
 |---|---|---|---|---|
 | `web/` scaffold | create | Vite, React, TS, Tailwind v4, shadcn/ui, Vitest, Router, TanStack Query | `npm run dev/build/test`, `VITE_MODE` | provisional |
 | `server/app.py` | modify (F1) | SPA fallback: unmatched non-API, non-asset GETs return `index.html` | unchanged routes | provisional |
-| `.gitignore` | modify (F1) | Keep `web/` JSON config and `web/src/lib/` tracked despite `*.json` and `lib/` rules | ignore rules | provisional |
+| `.gitignore` | modify (F1, D1) | Keep `web/` JSON config and `web/src/lib/` tracked despite `*.json` and `lib/` rules; D1 unignores `web/public/samples/*/summary.csv` and `web/public/samples/*/plates.csv` | ignore rules | provisional |
 | `web/src/api/` | create | Typed client, SSE hook, shared types for jobs, summaries and settings | `useJob`, `useJobEvents`, `api` | provisional |
 | `web/src/pages/` | create | NewJob, Job, History, Image, Demo | routes | provisional |
 | `web/src/components/results/` | create | Shared results view (player, track table, downloads) | `<ResultsView source>` | provisional |
-| `scripts/build_demo_samples.py` | create | Run chosen clips through the job runner and copy output to `web/public/samples/` | CLI | provisional |
-| `web/public/samples/` | create | Static completed samples and index | static | provisional |
+| `scripts/build_demo_samples.py` | create | Run chosen clips through the job runner, gate duration/size/browser playback, and copy output to `web/public/samples/` | CLI | provisional |
+| `web/public/samples/` | create | Static completed samples and index (`index.json` list shape; `<id>/job.json` detail) | static | provisional |
+| `web/vercel.json`, `web/.env.demo` | create (F7) | Vercel static demo: `npm run build:demo`, SPA rewrite that keeps `samples/` and `assets/` as real paths | deploy config | provisional |
 
 ### Blast radius
 
@@ -174,11 +175,12 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### T5 — Video encoding with codec fallback
 
-- [x] **Do:** Move the codec fallback (avc1 → H264 → X264 → mp4v + FFmpeg convert) and FFmpeg check from the GUI wrapper into `server/encode.py` without Streamlit. Add an integrity check on the output.
+- [x] **Do:** Move the codec fallback and FFmpeg check from the GUI wrapper into `server/encode.py` without Streamlit. Add an integrity check on the output. FFmpeg libx264 is tried first; when FFmpeg is missing or conversion fails, fall back to the direct codecs avc1 → H264 → X264, then mp4v with a browser warning.
 - **Consumes:** `gui/utils/pipeline_wrapper.py` logic (read-only; do not edit `gui/`).
 - **Produces:** `VideoEncoder(path, fps, w, h)` with `.write(frame)`, `.finalize() -> EncodeResult(path|None, warnings)`, and `.discard()` for partial-file cleanup; `ffmpeg_available()`.
 - **Acceptance:**
   - Without FFmpeg and with only mp4v, finalize returns a path plus a "may not play in browsers" warning.
+  - With FFmpeg available, libx264 conversion is tried before any direct codec; a failed conversion falls back to a direct browser codec, and to mp4v only when none works.
   - Total failure or a corrupt file returns `path=None` plus a warning and no exception.
   - A valid H.264 file returns no warning.
 - **Blocked by:** —
@@ -361,12 +363,12 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### D1 — Sample generation script
 
-- [ ] **Do:** `scripts/build_demo_samples.py` runs chosen clips through the same job runner (T6) and copies `job.json`, `summary.json`, `summary.csv`, `plates.json`, `plates.csv`, the annotated video and an index into `web/public/samples/<id>/`.
-- **Consumes:** `JobManager`/`run_job` (T6).
-- **Produces:** the sample index (the same `Job` shape as the API) plus the sample files.
+- [x] **Do:** `scripts/build_demo_samples.py` runs chosen clips through the same job runner (T6) and copies `job.json`, `summary.json`, `summary.csv`, `plates.json`, `plates.csv`, the annotated video and `index.json` into `web/public/samples/` (`index.json` at the root lists the public `Job` shape day-then-night with `summary: null`, and each `<id>/job.json` is the public detail snapshot). It verifies playback and seeking in a local headless Chrome or Edge and fails closed when a browser is unavailable or the probe fails. Update `.gitignore` to unignore only the sample CSVs.
+- **Consumes:** `JobManager`/`run_job` (T6), `public_job`, `video_is_valid`, `BROWSER_WARNING`.
+- **Produces:** the sample index (the same `Job` shape as the API list) plus the sample files.
 - **Acceptance:**
   - The script fails if a sample exceeds 15 s or 10 MB total.
-  - The script fails if the video is not browser-playable.
+  - The script fails if the video is not browser-playable (validated with a real local headless browser; no FFmpeg/ffprobe on PATH required).
   - The script produces static data that `ResultsView` consumes unchanged.
   - The static summary equals the live summary for the same job.
 - **Blocked by:** T6
@@ -377,7 +379,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### F7 — Demo page and demo build
 
-- [ ] **Do:** Demo page (choose a sample, show its results immediately, label **Preprocessed**, load only the selected sample) with a demo build and a GitHub Pages deploy configuration.
+- [x] **Do:** Demo page (choose a sample, show its results immediately, label **Preprocessed**, load only the selected sample) with a demo build and a Vercel deploy configuration (`web/vercel.json`, Root Directory `web`).
 - **Consumes:** F4 static adapter, D1 output.
 - **Acceptance:**
   - Only the selected sample is fetched.
@@ -386,7 +388,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
   - All downloads work from static paths.
 - **Blocked by:** F4, D1
 - **Plan mode:** skip
-- **TDD suitable:** partial (sample selection and fetch behavior are test-first; Pages config is verified manually)
+- **TDD suitable:** partial (sample selection and fetch behavior are test-first; Vercel config is verified manually)
 - **TDD suitable reason:** Deployment config is declarative.
 - **Verification:** `cd web && VITE_MODE=demo npm run build && npx vite preview`; manual check with the server stopped.
 
@@ -396,7 +398,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### T16 — Acceptance suite and Windows GPU smoke test
 
-- [ ] **Do:** Close the test gaps from spec §8 (anything not covered per task) and run the manual or slow-marked GPU smoke test.
+- [x] **Do:** Close the test gaps from spec §8 (anything not covered per task) and run the manual or slow-marked GPU smoke test.
 - **Consumes:** everything above.
 - **Acceptance** (recorded in the changelog or a short results note):
   - Two videos with an image request between them, with tracker isolation shown.
@@ -413,7 +415,7 @@ Dependency notation: `Blocked by: T1` means start after T1 is done.
 
 #### T17 — Remove Streamlit/Electron and update docs
 
-- [ ] **Do:** Only after T16 passes and the user agrees: delete `gui/`, drop `streamlit` from `pyproject.toml` and `requirements.txt` (refresh `uv.lock`), update `README.md`, `docs/user_guide.md`, `docs/troubleshooting.md` and `AGENTS.md` (launch commands, layout, remove the in-flight section and the now-wrong `gui/` references). Leave `docs/report/` unchanged.
+- [x] **Do:** Only after T16 passes and the user agrees: delete `gui/`, drop `streamlit` from `pyproject.toml` and `requirements.txt` (refresh `uv.lock`), update `README.md`, `docs/user_guide.md`, `docs/troubleshooting.md` and `AGENTS.md` (launch commands, layout, remove the in-flight section and the now-wrong `gui/` references). Leave `docs/report/` unchanged.
 - **Acceptance:**
   - No remaining imports of `gui` or `streamlit`.
   - `python -m pytest tests/unit` passes.
@@ -442,3 +444,9 @@ Per subtask, obey **`TDD suitable`**: `yes` is strict test-driven-development; `
 | 2026-12-16 | F1 is TDD partial (SPA fallback, mode routes); adds `server/app.py` SPA fallback and `.gitignore` exceptions to its files | material (agreed) |
 | 2026-12-17 | F5 adds `created_at` to the public `Job` shape (T8) so History can show Submitted; Duration, Tracks and Rerun are dropped | material (agreed) |
 | 2026-12-18 | Visual alignment with the OpenDesign prototype: F1 shell layout (900px breakpoint), F3 Job and New job states, F5 status badges, header New job link and Escape-to-close delete dialog; no interface or API change | equivalent (agreed) |
+| 2026-12-22 | D1 uses local headless Chrome/Edge to verify playback and seeking, API list/detail metadata and sample-only CSV exceptions | material (agreed) |
+| 2026-12-23 | F7 deploys the static demo on Vercel instead of GitHub Pages; no GitHub Actions workflow | material (agreed) |
+| 2026-12-23 | T16 adds `tests/smoke/` (slow-marked real-GPU smoke: devices, video → image → video isolation, live SSE, exports, browser playback, restart recovery) and records the gate in `docs/superpowers/notes/2026-12-23-t16-acceptance-results.md`; no production change | equivalent (agreed) |
+| 2026-12-23 | T17 deletes `gui/` and drops `streamlit` (`uv.lock` loses only the Streamlit tree); also updates `docs/developer_guide.md` and `docs/project_structure.md`, which described the GUI in detail; `docs/report/` untouched | material (agreed) |
+| 2026-12-23 | T5 prefers FFmpeg libx264 over direct OpenCV codecs (about 5 Mbps versus about 58 Mbps, which breaks the 10 MB sample cap); when FFmpeg is missing or conversion fails, it falls back to avc1/H264/X264 and then mp4v with a warning; no API or dependency change | material (agreed) |
+| 2026-12-24 | `imageio-ffmpeg` added to the web server dependencies, reversing the T5 "no dependency change" note; without it a 7 s clip came out at 50.7 MB | material (agreed) |

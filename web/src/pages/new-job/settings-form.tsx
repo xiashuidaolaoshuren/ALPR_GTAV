@@ -34,6 +34,7 @@ function SettingField({
       <input
         id={id}
         type="checkbox"
+        className="self-start"
         checked={Boolean(value)}
         onChange={(event) => onChange(event.target.checked)}
         aria-describedby={error ? errorId : undefined}
@@ -59,6 +60,7 @@ function SettingField({
             key={index}
             id={index === 0 ? id : `${id}-${index}`}
             type="number"
+            aria-label={index === 0 ? undefined : `${label}, second value`}
             value={pair[index] ?? 0}
             onChange={(event) => {
               const next = [...pair];

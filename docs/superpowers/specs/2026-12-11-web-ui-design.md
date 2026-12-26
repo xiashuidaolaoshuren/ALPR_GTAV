@@ -17,7 +17,7 @@ The Streamlit GUI is hard to customize, polls with `st.rerun()`, shows no annota
 
 | Topic | Decision |
 |---|---|
-| Demo hosting | A static frontend shows completed, preprocessed sample clips. GitHub Pages by default; no GPU hosting. |
+| Demo hosting | A static frontend shows completed, preprocessed sample clips. Deployed on Vercel; no GPU hosting. |
 | Live processing | Runs on the user's machine. FastAPI serves the built frontend and API from one origin (`http://localhost:8000`). |
 | Live view | Stream progress, processing FPS, recognized track updates, and logs. Play the annotated video when the job finishes; no annotated preview frames. |
 | Results | One row per recognized track, with its highest-confidence valid reading. A track is a sighting, not a verified vehicle identity. |
@@ -130,7 +130,7 @@ Use a separately loaded YOLO detector for `detect_plates` and the shared OCR mod
 
 - `ALPRPipeline`, `draw_tracks_on_frame`, `serialize_tracks`, `save_results_json` from `src/pipeline` where applicable.
 - CSV/JSON export logic from `scripts/process_video.py`; extract shared helpers rather than duplicating. Ensure server export failures are surfaced rather than only logged.
-- Codec fallback (avc1, H264, X264, then mp4v plus FFmpeg conversion) from `gui/utils/pipeline_wrapper.py`, moved into `server/` without Streamlit imports.
+- Codec fallback from `gui/utils/pipeline_wrapper.py`, moved into `server/` without Streamlit imports: when FFmpeg is available (on `PATH` or through `imageio-ffmpeg`), write mp4v frames and convert them with libx264; when FFmpeg is missing, try the direct OpenCV codecs avc1, H264, X264, then mp4v. If an FFmpeg conversion fails, fall back to the direct codecs before mp4v plus a browser warning. FFmpeg runs first because it writes about 5 Mbps where direct avc1 writes about 58 Mbps, which breaks the 10 MB demo sample cap.
 
 ### 5.8 Errors, recovery and cancellation
 

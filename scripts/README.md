@@ -16,6 +16,7 @@ scripts/
 ├── utils/               # Shared utilities and helper functions
 │
 ├── process_video.py     # Main video processing script (legacy, see inference/)
+├── build_demo_samples.py # Static demo samples for the web UI (see usage below)
 ├── README_process_video.md
 ├── demo_ocr_correction.py
 ├── test_ocr_correction.py
@@ -70,6 +71,19 @@ python scripts/profiling/profile_pipeline.py `
   --config "configs/pipeline_config.yaml" `
   --input "test_video.mp4"
 ```
+
+**Build the static demo samples** (slice 4 of the web UI plan):
+```powershell
+python scripts/build_demo_samples.py `
+  --day "outputs/test_videos/day-clear_test_video_1.mp4" `
+  --night "outputs/demo_review/night_rain_del-perro_02_42-48.mp4" `
+  --device cuda
+```
+
+- The two clips must already be cut to 15 s or less. Each published sample (video and data exports) must stay under 10 MB.
+- `--output` (default `web/public/samples`) must not exist yet; the bundle is staged and renamed into place only after every check passes.
+- A local Chrome or Edge is required for the playback check; `--browser` picks one explicitly.
+- Keep FFmpeg (on `PATH`, or the `imageio-ffmpeg` package) available. Direct OpenCV encoding writes roughly 10x larger videos that exceed the 10 MB cap on this footage.
 
 ## Module Reference
 

@@ -7,12 +7,12 @@ This document provides detailed explanations of the GTA V ALPR project directory
 ```
 ALPR_GTA5/
 ├── src/                    # Source code modules (detection, recognition, tracking, etc.)
-├── gui/                    # Streamlit GUI application and components
 ├── datasets/               # Training and validation data
 ├── models/                 # Model weights storage
 ├── configs/                # Configuration files (YAML)
 ├── scripts/                # Componentized CLI tools (no wrappers)
 ├── server/                 # FastAPI backend for the web UI
+├── web/                    # React frontend (live and static demo builds)
 ├── tests/                  # Test suite (unit, integration and server)
 ├── docs/                   # Project documentation
 ├── outputs/                # Processing results and logs
@@ -71,149 +71,17 @@ The `ALPRPipeline` class in `src/pipeline/alpr_pipeline.py` orchestrates all sta
 
 ---
 
-## GUI Architecture
+## Web UI Architecture
 
-The GUI is built with Streamlit and uses a component-based architecture with background threading for video processing.
+The web UI is a FastAPI backend (`server/`) with a React frontend (`web/`). The backend runs video and image jobs through `ALPRPipeline`; the frontend shows them live over REST and SSE. The same frontend is also built as a static demo that needs no server. Module responsibilities are listed under [Server](#server-server) below.
 
-### Component Hierarchy
+### `web/` (React Frontend)
 
-```
-app.py (Main Entry Point)
-    ├── Session State Initialization
-    ├── Logging Configuration
-    └── Layout
-        ├── Sidebar
-        │   └── ControlPanel
-        │       ├── File Upload
-        │       ├── Parameter Sliders
-        │       ├── Device Selection
-        │       └── Start/Stop Buttons
-        ├── Main Area
-        │   ├── Title & Info
-        │   ├── VideoDisplay
-        │   │   ├── Frame Placeholder (st.empty())
-        │   │   └── Overlay Rendering (draw_tracks_on_frame)
-        │   └── InfoPanel (Tabs)
-        │       ├── Status Tab (metrics, latest recognitions)
-        │       └── Logs Tab (real-time log stream)
-        └── Background Thread
-            └── GUIPipelineWrapper
-                ├── Pipeline Initialization
-                ├── Frame Processing Loop
-                ├── Result Queue Management
-                └── Error Handling
-```
-
-### Threading Model
-
-The GUI uses a **single background thread** for video processing to avoid blocking the Streamlit UI:
-
-**Main Thread (Streamlit)**:
-- Handles UI rendering and user interactions
-- Updates displays with results from queue
-- Manages session state
-
-**Background Thread**:
-- Processes video frames through ALPR pipeline
-- Pushes results to thread-safe queue
-- Handles pipeline errors and cleanup
-
-**Communication**:
-- **Queue**: `queue.Queue()` for thread-safe result passing
-- **Session State**: `st.session_state.processing` flag for control
-- **Stop Event**: `threading.Event()` for graceful shutdown
-
-### Session State Management
-
-Streamlit's `st.session_state` is used to persist data across reruns:
-
-Key session state variables:
-- `pipeline`: Cached ALPRPipeline instance
-- `processing`: Boolean flag (True when processing video)
-- `video_handler`: VideoHandler instance for file management
-- `video_info`: Dictionary with video metadata (fps, frame_count, duration)
-- `results`: List of recent recognition results
-- `log_handler`: StreamlitLogHandler for capturing logs
-- `config`: Current pipeline configuration dictionary
-
-**Important**: Session state is per-user, allowing multiple users to use the GUI simultaneously.
-
----
-
-## GUI Module (`gui/`)
-
-Streamlit-based graphical user interface for interactive ALPR processing.
-
-### `gui/app.py`
-**Purpose**: Main entry point for the GUI application
-
-**Key Responsibilities:**
-- Initialize Streamlit page configuration
-- Setup session state variables
-- Configure logging handlers
-- Render main layout (sidebar, main area, info panel)
-- Handle video upload and processing workflow
-
-### `gui/components/`
-**Purpose**: Reusable GUI components
-
-**Components:**
-
-#### `control_panel.py`
-- File upload widget (st.file_uploader)
-- Configuration sliders (confidence, IOU, OCR interval)
-- Device selection dropdown
-- Start/Stop processing buttons
-- Manages `st.session_state.config`
-
-#### `video_display.py`
-- Real-time frame display using st.empty()
-- Overlay rendering (bounding boxes, text, track IDs)
-- FPS counter and performance metrics
-- Frame update optimization
-
-#### `info_panel.py`
-- Tabbed interface (Status + Logs)
-- Status tab: Detection count, latest recognitions, per-track status
-- Logs tab: Real-time log streaming with color-coding
-- Auto-scroll to latest entries
-
-### `gui/utils/`
-**Purpose**: GUI utility functions and helpers
-
-**Utilities:**
-
-#### `pipeline_wrapper.py`
-- `GUIPipelineWrapper`: Thread-safe pipeline integration
-- Background thread management
-- Result queue handling
-- `@st.cache_resource` for model caching
-
-#### `video_handler.py`
-- VideoHandler class for temporary file management
-- Video metadata extraction (fps, frame_count, duration)
-- Frame reading with cv2.VideoCapture
-- Cleanup on session end
-
-#### `logging_handler.py`
-- StreamlitLogHandler: Custom logging handler
-- Captures logs to in-memory buffer
-- Thread-safe log access
-- Color-coded log levels (INFO=blue, WARNING=orange, ERROR=red)
-
-#### `performance.py`
-- UpdateBatcher: Frame update rate limiter
-- Prevents excessive UI updates
-- Configurable batch size and time window
-
-### `gui/electron/`
-**Purpose**: Desktop application packaging (Electron wrapper)
-
-**Contents:**
-- Electron main process script
-- Package configuration
-- Build scripts for Windows/Mac/Linux
-- Icon files and assets
+- `src/routes.tsx`: route table. The live build serves `/` (new job), `/jobs/:id`, `/history` and `/image`. The demo build (`VITE_MODE=demo`) serves one page.
+- `src/pages/`: one folder per page. Logic lives in view-model and state modules that are tested without rendering.
+- `src/api/`: REST and SSE client for the live build. `src/components/`: shared layout and UI components.
+- `public/samples/`: published demo samples, included in the demo build only. The demo loads only the selected sample's files.
+- `dist/`: build output. `npm run build` writes the live build the server serves; `npm run build:demo` writes the static demo, deployed on Vercel through `web/vercel.json`.
 
 ---
 
@@ -547,6 +415,10 @@ def test_config_loader():
 - `test_job_runner.py`, `test_job_manager.py`, `test_jobs_api.py` - Runner, queue/cancellation and REST/SSE behavior
 - `test_events.py`, `test_encode.py`, `test_results.py` - Event log, encoding fallback and best-reading summaries
 - `helpers.py` - Shared polling helper for server tests
+
+### `tests/smoke/`
+
+Slow, real-GPU acceptance tests for the web UI, run with `-m slow`. They need the locked `.venv`, the weights and local footage. Results are recorded in `docs/superpowers/notes/2026-12-23-t16-acceptance-results.md`.
 
 ### `tests/data/`
 **Purpose**: Test fixtures and sample data
