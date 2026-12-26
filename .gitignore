@@ -67,6 +67,7 @@ training_metrics.csv
 *.csv
 *.json
 !web/**/*.json
+!docs/architecture/system-architecture.json
 !web/public/samples/*/summary.csv
 !web/public/samples/*/plates.csv
 *.jsonl
