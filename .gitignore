@@ -108,3 +108,6 @@ yarn-error.log*
 
 # TypeScript incremental build cache
 *.tsbuildinfo
+
+# Archify visual-check artifacts
+*.visual-check.*
